@@ -24,7 +24,7 @@ export function stepLabel(step: Labelled): string {
 }
 
 /** MCP tools are named mcp__server__tool. */
-function toolLabel(name: string): string {
+export function toolLabel(name: string): string {
   const [prefix, server, ...tool] = name.split("__");
   return prefix === "mcp" && tool.length ? `${tool.join("__")} (${server})` : name;
 }

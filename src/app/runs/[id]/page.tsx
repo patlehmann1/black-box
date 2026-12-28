@@ -1,6 +1,9 @@
+import { ChevronLeft, Globe, Lock, Trash2 } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { deleteRunAction, investigateAction, setPublicAction } from "@/app/actions";
+import { RunStatus } from "@/components/run-status";
 import { RunView } from "@/components/run-view";
 import { SubmitButton } from "@/components/submit-button";
 import { isOwner } from "@/lib/auth";
@@ -42,10 +45,11 @@ export default async function RunPage({ params, searchParams }: Props) {
 
   return (
     <>
-      <div className="page-title">
+      <header className="page-title">
         <div>
+          <Link className="back" href={run.project ? `/?project=${encodeURIComponent(run.project)}` : "/"}><ChevronLeft aria-hidden="true" />{run.project ?? "All runs"}</Link>
           <h1>{run.title}</h1>
-          <p>{[run.isSample && "Sample data, not a real session", run.project].filter(Boolean).join(", ")}</p>
+          <p className="run-meta"><RunStatus run={run} />{run.isSample && <span>Sample data, not a real session</span>}</p>
         </div>
         {owner && (
           <div className="run-actions">
@@ -54,17 +58,17 @@ export default async function RunPage({ params, searchParams }: Props) {
                 pending="Saving"
                 confirm={run.isPublic ? undefined : "Publish this run? Anyone with access to the site can read every step. Automatic redaction can miss things, so read it through first."}
               >
-                {run.isPublic ? "Make private" : "Publish"}
+                {run.isPublic ? <><Lock aria-hidden="true" />Make private</> : <><Globe aria-hidden="true" />Publish</>}
               </SubmitButton>
             </form>
             <form action={deleteRunAction.bind(null, run.id)}>
               <SubmitButton pending="Deleting" confirm="Delete this run and its investigations from Black Box?">
-                Delete
+                <Trash2 aria-hidden="true" />Delete
               </SubmitButton>
             </form>
           </div>
         )}
-      </div>
+      </header>
       <dl className="facts">
         {facts.map(([label, value]) => (
           <div key={label}>

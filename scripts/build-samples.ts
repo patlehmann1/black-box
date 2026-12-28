@@ -1,6 +1,7 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { scenarios, type Scenario } from "./sample-scenarios";
 
-/** Writes two made-up Claude Code transcripts: one that ends badly and one that goes well. */
+/** Writes made-up Claude Code transcripts: two detailed ones that the tests use, and a varied set to fill the dashboard. */
 const MODEL = "claude-opus-5-6";
 
 class Transcript {
@@ -9,7 +10,7 @@ class Transcript {
   private context = 18_400;
   private count = 0;
 
-  constructor(private readonly sessionId: string, title: string, start: string) {
+  constructor(private readonly sessionId: string, title: string, start: string, private readonly project = "invoice-service") {
     this.clock = Date.parse(start);
     this.rows.push({ type: "ai-title", aiTitle: title, sessionId });
   }
@@ -22,11 +23,23 @@ class Transcript {
     this.assistant({ type: "text", text }, seconds);
   }
 
-  tool(name: string, input: object, result: string, seconds: number, isError = false) {
+  tool(name: string, input: object, result: string, seconds: number, isError = false, extra: object = {}) {
     const id = `toolu_${this.sessionId}_${this.count}`;
     this.assistant({ type: "tool_use", id, name, input }, 5);
-    this.push("user", { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: result, is_error: isError }] }, seconds * 1000);
+    this.push("user", { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: result, is_error: isError }] }, seconds * 1000, extra);
     this.context += Math.round(result.length / 3.5);
+  }
+
+  deny(name: string, input: object) {
+    this.tool(name, input, "The user doesn't want to proceed with this tool use.", 9, true, { toolDenialKind: "user-rejected" });
+  }
+
+  interrupt() {
+    this.push("user", { role: "user", content: [{ type: "text", text: "[Request interrupted by user]" }] }, 21_000);
+  }
+
+  apiError(text: string) {
+    this.push("assistant", { model: "<synthetic>", role: "assistant", content: [{ type: "text", text }] }, 64_000, { isApiErrorMessage: true });
   }
 
   save(path: string) {
@@ -45,14 +58,15 @@ class Transcript {
     this.push("assistant", { id: `msg_${this.sessionId}_${this.count}`, model: MODEL, role: "assistant", content: [block], usage }, seconds * 1000);
   }
 
-  private push(type: string, message: object, elapsedMs: number) {
+  private push(type: string, message: object, elapsedMs: number, extra: object = {}) {
     this.clock += elapsedMs;
     this.rows.push({
       type,
       uuid: `${this.sessionId}-${this.count++}`,
       sessionId: this.sessionId,
       timestamp: new Date(this.clock).toISOString(),
-      cwd: "/home/sam/invoice-service",
+      cwd: `/home/sam/${this.project}`,
+      ...extra,
       message,
     });
   }
@@ -133,3 +147,61 @@ clean.tool("Edit", { file_path: "/home/sam/invoice-service/src/rates/client.ts",
 clean.tool("Bash", { command: "npm test", description: "Run the test suite" }, "Tests: 43 passed, 43 total", 13);
 clean.say("The client now retries once when a request times out, and other errors still surface right away. I added a test for the retry, and all 43 tests pass.");
 clean.save("fixtures/sample-clean.jsonl");
+
+const DAY_MS = 86_400_000;
+const OUTPUT = ".data/samples";
+
+function build(scenario: Scenario) {
+  const { id, title, project, daysAgo, hour, prompt, plan, search, file, code, change, check, failure, success, closing, outcome } = scenario;
+  const start = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS - daysAgo * DAY_MS + hour * 3_600_000).toISOString();
+  const path = `/home/sam/${project}/${file}`;
+  const run = new Transcript(`sample-${id}`, title, start, project);
+  const edit = ([before, after]: [string, string]) =>
+    run.tool("Edit", { file_path: path, old_string: before, new_string: after }, "The file has been updated.", 1);
+  const runCheck = (passes: boolean, seconds: number) =>
+    run.tool("Bash", { command: check, description: "Run the checks" }, passes ? success : failure, seconds, !passes);
+
+  run.user(prompt);
+  run.tool("Grep", { pattern: search, path: "." }, file, 1);
+  run.tool("Read", { file_path: path }, code, 1);
+  run.say(plan, 9);
+
+  if (outcome === "loop") {
+    for (let attempt = 0; attempt < 5; attempt++) run.tool("Bash", { command: check, description: "Check again" }, failure, 30);
+  } else if (outcome === "denied") {
+    run.tool("Read", { file_path: `/home/sam/${project}/docs/database.md` }, "File does not exist.", 1, true);
+    run.deny("Bash", { command: scenario.refused, description: "Apply the change directly" });
+    run.say("Understood. I'll leave that alone and make the change in code only.");
+    edit(change);
+    runCheck(true, 18);
+  } else if (outcome === "interrupted") {
+    edit(change);
+    run.tool("Bash", { command: check, description: "Run the checks" }, success, 95);
+    run.interrupt();
+    run.save(`${OUTPUT}/${id}.jsonl`);
+    return;
+  } else if (outcome === "api_error") {
+    edit(change);
+    runCheck(false, 26);
+    run.apiError("API Error: 529 Overloaded");
+    run.save(`${OUTPUT}/${id}.jsonl`);
+    return;
+  } else {
+    edit(change);
+    if (outcome !== "passed") {
+      runCheck(false, 22);
+      run.say("That didn't pass. I'll look at the output and adjust the change.");
+      if (outcome === "recovered") {
+        run.tool("Edit", { file_path: path, old_string: change[0], new_string: change[1] }, "String to replace not found in file.", 1, true);
+      }
+      run.tool("Read", { file_path: path }, code, 1);
+      edit([change[1], `${change[1]} `]);
+    }
+    runCheck(outcome !== "failing", 24);
+  }
+  run.say(closing);
+  run.save(`${OUTPUT}/${id}.jsonl`);
+}
+
+mkdirSync(OUTPUT, { recursive: true });
+scenarios.forEach(build);

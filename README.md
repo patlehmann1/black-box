@@ -7,7 +7,8 @@ It records [Claude Code](https://code.claude.com/docs) sessions today.
 ## What it does
 
 - **Imports sessions** from Claude Code transcripts, subagents included. Secrets are stripped on your machine before anything is sent.
-- **Replays a run** step by step on a strip chart of context size, tool time, and who acted. Every step has its own link.
+- **Shows the big picture:** runs over time, the most common findings, and the tools that fail most, filtered by project and date.
+- **Replays a run** step by step on a timeline of context size, tool time, and who acted. Every step has its own link.
 - **Flags likely failures** without a model: checks left failing, repeated failures, loops, API errors, interruptions, and denied tool calls.
 - **Investigates crashes** with an agent that reads the recording and reports the root cause. Each quote it cites must appear in the step it names, or the report goes back for correction.
 
@@ -23,7 +24,7 @@ npm run dev
 Then, in a second terminal:
 
 ```bash
-npm run sample    # two made-up runs, one that failed and one that went well
+npm run sample    # made-up runs, some that failed and some that went well
 npm run import    # your 10 most recent Claude Code sessions
 ```
 

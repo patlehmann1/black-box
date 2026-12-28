@@ -1,9 +1,9 @@
 const MAX_COLUMNS = 160;
-const MIN_COLUMNS = 60;
-const HEIGHTS: Record<string, number> = { x: 24, u: 24, a: 14, t: 8, s: 3 };
+const MIN_COLUMNS = 44;
+const HEIGHTS: Record<string, number> = { x: 24, u: 24, a: 17, t: 11, s: 5 };
 const PRIORITY = "xuats";
 
-/** Draws a run in miniature. Tall black marks are prompts and orange marks are failures. */
+/** Draws a run in miniature, using the replay timeline's colors. */
 export function Tape({ tape }: { tape: string }) {
   const size = Math.ceil(tape.length / MAX_COLUMNS);
   const columns = Array.from({ length: Math.ceil(tape.length / size) }, (_, column) => {

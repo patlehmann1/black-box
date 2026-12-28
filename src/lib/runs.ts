@@ -1,13 +1,14 @@
-import { and, asc, desc, eq, ilike, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "./db";
 import { investigations, runs, steps, type Investigation, type Run, type StoredStep } from "./db/schema";
 import { INVESTIGATOR_MODEL, type InvestigationResult } from "./investigator/agent";
+import type { RunFacts } from "./overview";
 import { Redactor } from "./trace/redact";
 import { detectSignals } from "./trace/signals";
-import type { RunPayload, Step } from "./trace/types";
+import type { RunPayload, Signal, Step } from "./trace/types";
 
 const INSERT_BATCH = 500;
-const LIST_LIMIT = 200;
+export const LIST_LIMIT = 200;
 const STALE_INVESTIGATION_MS = 10 * 60_000;
 
 const TAPE_CODES: Record<Step["kind"], string> = { user: "u", assistant: "a", thinking: "a", tool: "t", system: "s" };
@@ -30,7 +31,7 @@ export function summarize(payload: RunPayload) {
     endedAt: new Date(times.reduce((latest, time) => Math.max(latest, time), 0)),
     stepCount: payload.steps.length,
     toolCount: payload.steps.filter((step) => step.kind === "tool").length,
-    errorCount: payload.steps.filter((step) => step.status === "error").length,
+    errorCount: payload.steps.filter((step) => step.kind === "tool" && step.status === "error").length,
     outputTokens: sum((step) => step.outputTokens),
     peakContext: payload.steps.reduce((peak, step) => Math.max(peak, step.contextTokens ?? 0), 0),
     costUsd: sum((step) => step.costUsd),
@@ -83,26 +84,80 @@ export async function saveRun(db: Database, input: RunPayload): Promise<{ id: st
   });
 }
 
-export interface RunFilter {
+export interface RunScope {
   owner: boolean;
   query?: string;
-  needsReview?: boolean;
+  project?: string;
+  since?: Date | null;
 }
 
-export async function listRuns(db: Database, { owner, query, needsReview }: RunFilter): Promise<Run[]> {
+export interface RunFilter extends RunScope {
+  needsReview?: boolean;
+  finding?: Signal["code"];
+}
+
+function inScope({ owner, query, project, since }: RunScope) {
   const pattern = query && `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  return and(
+    owner ? undefined : eq(runs.isPublic, true),
+    project ? eq(runs.project, project) : undefined,
+    since ? gte(runs.startedAt, since) : undefined,
+    pattern ? or(ilike(runs.title, pattern), ilike(runs.project, pattern)) : undefined,
+  );
+}
+
+export async function listRuns(db: Database, { needsReview, finding, ...scope }: RunFilter): Promise<Run[]> {
   return db
     .select()
     .from(runs)
     .where(
       and(
-        owner ? undefined : eq(runs.isPublic, true),
+        inScope(scope),
         needsReview ? eq(runs.needsReview, true) : undefined,
-        pattern ? or(ilike(runs.title, pattern), ilike(runs.project, pattern)) : undefined,
+        finding ? sql`${runs.signals} @> ${JSON.stringify([{ code: finding }])}::jsonb` : undefined,
       ),
     )
     .orderBy(desc(runs.startedAt))
     .limit(LIST_LIMIT);
+}
+
+export async function getRunFacts(db: Database, scope: RunScope): Promise<RunFacts[]> {
+  return db
+    .select({
+      startedAt: runs.startedAt,
+      needsReview: runs.needsReview,
+      signals: runs.signals,
+      toolCount: runs.toolCount,
+      errorCount: runs.errorCount,
+      costUsd: runs.costUsd,
+    })
+    .from(runs)
+    .where(inScope(scope));
+}
+
+const TOOL_LIMIT = 5;
+
+export async function getFailingTools(db: Database, scope: RunScope) {
+  const failed = sql<number>`(count(*) filter (where ${steps.status} = 'error'))::int`;
+  return db
+    .select({ name: sql<string>`${steps.toolName}`, calls: sql<number>`count(*)::int`, failed })
+    .from(steps)
+    .innerJoin(runs, eq(steps.runId, runs.id))
+    .where(and(inScope(scope), eq(steps.kind, "tool")))
+    .groupBy(steps.toolName)
+    .having(sql`${failed} > 0`)
+    .orderBy(desc(failed))
+    .limit(TOOL_LIMIT);
+}
+
+export async function listProjects(db: Database, owner: boolean) {
+  const count = sql<number>`count(*)::int`;
+  return db
+    .select({ name: sql<string>`${runs.project}`, count, needsReview: sql<number>`(count(*) filter (where ${runs.needsReview}))::int` })
+    .from(runs)
+    .where(and(inScope({ owner }), isNotNull(runs.project)))
+    .groupBy(runs.project)
+    .orderBy(desc(count), asc(runs.project));
 }
 
 export async function getRun(db: Database, id: string, owner: boolean): Promise<Run | null> {

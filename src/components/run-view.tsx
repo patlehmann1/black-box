@@ -1,5 +1,6 @@
 "use client";
 
+import { FastForward, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Investigation } from "@/lib/db/schema";
 import type { StepPreview } from "@/lib/runs";
@@ -10,6 +11,7 @@ import { stepLabel, stepPreviewText } from "./step-text";
 import { StripChart } from "./strip-chart";
 
 const PLAY_INTERVAL_MS = 700;
+const SPEEDS = [1, 2, 4];
 
 interface Props {
   runId: string;
@@ -23,6 +25,7 @@ interface Props {
 export function RunView({ runId, steps, signals, investigation, initialStep, investigateAction }: Props) {
   const [selected, setSelected] = useState(initialStep);
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
   const list = useRef<HTMLOListElement>(null);
   const player = useRef<HTMLDivElement>(null);
   const last = steps.length - 1;
@@ -41,11 +44,32 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
     [select],
   );
 
+  const togglePlay = useCallback(() => {
+    if (isPlaying) return setPlaying(false);
+    if (selected === last) setSelected(0);
+    setPlaying(true);
+  }, [isPlaying, selected, last]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (event.metaKey || event.ctrlKey || event.altKey || target.closest("input, summary, a")) return;
+      if (event.key === " " && target.closest("button")) return;
+      if (event.key === "ArrowLeft") select(Math.max(0, selected - 1));
+      else if (event.key === "ArrowRight") select(Math.min(last, selected + 1));
+      else if (event.key === " ") togglePlay();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [select, selected, last, togglePlay]);
+
   useEffect(() => {
     if (!isPlaying) return;
-    const timer = setTimeout(() => setSelected((step) => Math.min(step + 1, last)), PLAY_INTERVAL_MS);
+    const timer = setTimeout(() => setSelected((step) => Math.min(step + 1, last)), PLAY_INTERVAL_MS / speed);
     return () => clearTimeout(timer);
-  }, [isPlaying, selected, last]);
+  }, [isPlaying, selected, last, speed]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -63,32 +87,16 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
   const nextTrouble = steps.find((step) => step.index > selected && (step.status === "error" || step.status === "denied"));
 
   return (
-    <>
-      <section className="findings">
-        <div>
-          <h2>Automatic checks</h2>
-          {signals.length === 0 && <p>Nothing flagged. These checks look for known patterns, so a quiet run can still be wrong.</p>}
-          <ul className="signals">
-            {signals.map((signal, index) => (
-              <li key={index}>
-                <span className={signal.severity === "fail" ? "trouble" : undefined}>{signal.title}</span>
-                <StepLinks steps={signal.steps} onSelect={jump} />
-              </li>
-            ))}
-          </ul>
-        </div>
-        <InvestigationPanel investigation={investigation} action={investigateAction} onSelect={jump} />
-      </section>
-
-      <section className="replay" ref={player} aria-label="Replay">
-        <StripChart steps={steps} selected={selected} onSelect={select} />
+    <div className="replay" ref={player}>
+      <section className="panel player" aria-label="Replay">
+        <StripChart steps={steps} selected={selected} playing={isPlaying} onSelect={select} />
         <div className="controls">
-          <button onClick={() => (isPlaying ? setPlaying(false) : (selected === last && setSelected(0), setPlaying(true)))}>
-            {isPlaying ? "Pause" : "Play"}
+          <button className="play" onClick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"}>
+            {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
           </button>
-          <button onClick={() => select(selected - 1)} disabled={selected === 0}>Previous</button>
-          <button onClick={() => select(selected + 1)} disabled={selected === last}>Next</button>
-          <button onClick={() => nextTrouble && select(nextTrouble.index)} disabled={!nextTrouble}>Next failure</button>
+          <button onClick={() => select(selected - 1)} disabled={selected === 0} aria-label="Previous step"><SkipBack aria-hidden="true" /></button>
+          <button onClick={() => select(selected + 1)} disabled={selected === last} aria-label="Next step"><SkipForward aria-hidden="true" /></button>
+          <button onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} aria-label={`Playback speed ${speed}x`}>{speed}x</button>
           <input
             type="range"
             min={0}
@@ -98,12 +106,34 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
             aria-label="Step"
             aria-valuetext={`Step ${selected} of ${last}, ${stepLabel(steps[selected])}`}
           />
+          <span className="position">{selected} / {last}</span>
+          <button className="next-failure" onClick={() => nextTrouble && select(nextTrouble.index)} disabled={!nextTrouble}>
+            <FastForward aria-hidden="true" />Next failure
+          </button>
         </div>
-        <div className="reader">
+      </section>
+
+      <div className="workbench">
+        <div className="findings">
+          <section className="panel">
+            <h2>Automatic checks</h2>
+            {signals.length === 0 && <p>Nothing flagged. These checks look for known patterns, so a quiet run can still be wrong.</p>}
+            <ul className="signals">
+              {signals.map((signal, index) => (
+                <li key={index}>
+                  <span className={signal.severity === "fail" ? "trouble" : undefined}>{signal.title}</span>
+                  <StepLinks steps={signal.steps} onSelect={jump} />
+                </li>
+              ))}
+            </ul>
+          </section>
+          <InvestigationPanel investigation={investigation} action={investigateAction} onSelect={jump} />
+        </div>
+        <section className="panel reader" aria-label="Recorded steps">
           <ol className="steps" ref={list} aria-label="Steps">
             {steps.map((step) => (
               <li key={step.index}>
-                <button className={`step ${step.status}`} aria-current={step.index === selected ? "step" : undefined} onClick={() => select(step.index)}>
+                <button className={`step kind-${step.kind} ${step.status}`} aria-current={step.index === selected ? "step" : undefined} onClick={() => select(step.index)}>
                   <span className="step-index">{step.index}</span>
                   <span className="step-label">{stepLabel(step)}</span>
                   <span className="step-preview">{stepPreviewText(step)}</span>
@@ -112,9 +142,9 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
             ))}
           </ol>
           <StepDetail key={selected} runId={runId} index={selected} />
-        </div>
-      </section>
-    </>
+        </section>
+      </div>
+    </div>
   );
 }
 

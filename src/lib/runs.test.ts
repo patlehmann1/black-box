@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openEmbedded, type Database } from "./db";
 import { runs } from "./db/schema";
 import { investigate } from "./investigator/agent";
-import { finishInvestigation, getRun, getStepPreviews, getSteps, latestInvestigation, listRuns, saveRun, setPublic, startInvestigation } from "./runs";
+import { finishInvestigation, getFailingTools, getRun, getRunFacts, getStepPreviews, getSteps, latestInvestigation, listProjects, listRuns, saveRun, setPublic, startInvestigation } from "./runs";
 import { parseClaudeCode } from "./trace/claude-code";
 import { Redactor } from "./trace/redact";
 
@@ -37,6 +37,35 @@ describe("stored runs", () => {
     expect(await getRun(db, "not-an-id", true)).toBeNull();
     expect(await listRuns(db, { owner: true, query: "due date", needsReview: true })).toHaveLength(1);
     expect(await listRuns(db, { owner: true, query: "%" })).toHaveLength(0);
+  });
+
+  it("filters by project, date, and finding", async () => {
+    await saveRun(db, payload());
+    const count = async (filter: object) => (await listRuns(db, { owner: true, ...filter })).length;
+    expect(await count({ project: "invoice-service", finding: "check_left_failing" })).toBe(1);
+    expect(await count({ project: "other" })).toBe(0);
+    expect(await count({ finding: "loop" })).toBe(0);
+    expect(await count({ since: new Date("2026-12-21T00:00:00Z") })).toBe(0);
+  });
+
+  it("keeps private runs out of every dashboard total", async () => {
+    const { id } = await saveRun(db, payload());
+    const visitor = { owner: false };
+    expect(await getRunFacts(db, visitor)).toEqual([]);
+    expect(await getFailingTools(db, visitor)).toEqual([]);
+    expect(await listProjects(db, false)).toEqual([]);
+
+    await setPublic(db, id, true);
+    expect(await getRunFacts(db, visitor)).toHaveLength(1);
+    expect(await getFailingTools(db, visitor)).toEqual([{ name: "Bash", calls: 3, failed: 3 }]);
+    expect(await listProjects(db, false)).toEqual([{ name: "invoice-service", count: 1, needsReview: 1 }]);
+  });
+
+  it("does not count a model API error as a failed tool call", async () => {
+    const run = payload();
+    run.steps.push({ ...run.steps[1], kind: "assistant", status: "error", text: "API Error: 529" });
+    await saveRun(db, run);
+    expect((await getRunFacts(db, { owner: true }))[0].errorCount).toBe(3);
   });
 
   it("redacts again on the server", async () => {

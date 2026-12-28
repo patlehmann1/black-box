@@ -23,3 +23,13 @@ export function formatDate(date: Date): string {
 }
 
 export const plural = (count: number, noun: string) => `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`;
+
+export function formatPercent(part: number, whole: number): string {
+  if (!whole || !part) return "0%";
+  const percent = (part / whole) * 100;
+  return percent < 1 ? "<1%" : `${Math.round(percent)}%`;
+}
+
+export function formatDay(date: Date): string {
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}

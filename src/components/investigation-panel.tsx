@@ -1,5 +1,6 @@
 "use client";
 
+import { Radar } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { Investigation } from "@/lib/db/schema";
@@ -34,10 +35,10 @@ export function InvestigationPanel({ investigation, action, onSelect }: Props) {
 
   const report = investigation?.report;
   return (
-    <div className="investigation">
+    <section className="panel investigation">
       <h2>Crash investigation</h2>
       {!investigation && !action && <p>This run hasn&apos;t been investigated.</p>}
-      {running && <p role="status">Reading the recording. This can take a few minutes.</p>}
+      {running && <p role="status" className="scanning">Reading the recording. This can take a few minutes.</p>}
       {investigation?.status === "failed" && <p className="trouble">{investigation.error}</p>}
       {report && <ReportBody report={report} onSelect={onSelect} />}
       {report && (
@@ -58,11 +59,11 @@ export function InvestigationPanel({ investigation, action, onSelect }: Props) {
         <form action={action}>
           {!investigation && <p>An agent reads the run and files a report that cites exact steps. It sends the recorded steps to the Anthropic API and uses your API credit.</p>}
           <SubmitButton className={report ? undefined : "primary"} pending="Starting">
-            {investigation ? "Investigate again" : "Investigate this run"}
+            <Radar aria-hidden="true" />{investigation ? "Investigate again" : "Investigate this run"}
           </SubmitButton>
         </form>
       )}
-    </div>
+    </section>
   );
 }
 

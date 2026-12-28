@@ -8,9 +8,9 @@ import { Redactor } from "../lib/trace/redact";
 
 const HELP = `Import Claude Code sessions into Black Box.
 
-  npm run import -- [files...] [options]
+  npm run import -- [files or folders...] [options]
 
-With no files, imports your most recent sessions from ~/.claude/projects.
+With no paths, imports your most recent sessions from ~/.claude/projects.
 Secrets are stripped on this machine before anything is sent.
 
   --latest <n>       How many recent sessions to import (default 10)
@@ -45,7 +45,7 @@ async function main() {
   const isLocal = ["127.0.0.1", "localhost", "[::1]"].includes(baseUrl.hostname);
   if (baseUrl.protocol !== "https:" && !isLocal) throw new Error("BLACKBOX_URL must use https unless it is on this machine.");
 
-  const files = positionals.length ? positionals.map((file) => resolve(file)) : await findSessions(latest, values.project);
+  const files = positionals.length ? await expandPaths(positionals) : await findSessions(latest, values.project);
   if (!files.length) return console.log("No sessions found.");
 
   const payloads: unknown[] = [];
@@ -89,6 +89,17 @@ async function main() {
     console.log(`\nDry run. Nothing was sent.${values.out ? ` Payloads written to ${values.out}.` : ""}`);
   }
   if (failures) process.exitCode = 1;
+}
+
+async function expandPaths(paths: string[]): Promise<string[]> {
+  const files = await Promise.all(
+    paths.map(async (path) => {
+      const full = resolve(path);
+      if (!(await stat(full)).isDirectory()) return [full];
+      return (await readdir(full)).filter((name) => name.endsWith(".jsonl")).map((name) => join(full, name));
+    }),
+  );
+  return files.flat();
 }
 
 async function findSessions(latest: number, project?: string): Promise<string[]> {

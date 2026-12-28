@@ -5,11 +5,11 @@ import { formatDuration, formatTokens } from "@/lib/format";
 import type { StepPreview } from "@/lib/runs";
 import { stepLabel } from "./step-text";
 
-const GUTTER = 72;
-const RIGHT = 12;
-const CONTEXT = { top: 14, height: 64 };
-const TIME = { top: 98, height: 48 };
-const ROWS = { top: 164, height: 18 };
+const GUTTER = 84;
+const RIGHT = 16;
+const CONTEXT = { top: 18, height: 76 };
+const TIME = { top: 116, height: 52 };
+const ROWS = { top: 186, height: 22 };
 const HEIGHT = ROWS.top + ROWS.height * 4 + 6;
 
 const EVENT_ROWS: { label: string; kinds: StepPreview["kind"][] }[] = [
@@ -25,10 +25,11 @@ const TIME_TICKS = [1_000, 60_000];
 interface Props {
   steps: StepPreview[];
   selected: number;
+  playing: boolean;
   onSelect: (index: number) => void;
 }
 
-export function StripChart({ steps, selected, onSelect }: Props) {
+export function StripChart({ steps, selected, playing, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -67,10 +68,11 @@ export function StripChart({ steps, selected, onSelect }: Props) {
         onPointerDown={(event) => onSelect(stepAt(event))}
       >
         {marks}
+        {playing && <rect className="unplayed" x={center(selected)} y={0} width={Math.max(0, width - RIGHT - center(selected))} height={HEIGHT} />}
         {hovered !== null && <line className="crosshair" x1={center(hovered)} x2={center(hovered)} y1={4} y2={HEIGHT} />}
-        <g className="playhead" transform={`translate(${center(selected)} 0)`}>
-          <line y1={6} y2={HEIGHT} />
-          <path d="M-6 0H6L0 9Z" />
+        <g className={playing ? "playhead playing" : "playhead"} style={{ transform: `translateX(${center(selected)}px)` }}>
+          <line y1={8} y2={HEIGHT} />
+          <path d="M-7 0H7V6L0 13L-7 6Z" />
         </g>
       </svg>
       {shown && (
@@ -87,19 +89,20 @@ export function StripChart({ steps, selected, onSelect }: Props) {
 function Marks({ steps, slot, width }: { steps: StepPreview[]; slot: number; width: number }) {
   const peak = steps.reduce((most, step) => Math.max(most, step.contextTokens ?? 0), 0);
   const longest = steps.reduce((most, step) => Math.max(most, step.durationMs ?? 0), 1_000);
-  const markWidth = Math.max(1, Math.min(8, slot - 2));
+  const markWidth = Math.max(1, Math.min(10, slot - 2));
+  const blockWidth = slot > 4 ? slot - 2 : Math.max(1, slot);
   const left = (index: number) => GUTTER + (index + 0.5) * slot - markWidth / 2;
   const right = width - RIGHT;
 
   const contextFloor = CONTEXT.top + CONTEXT.height;
-  let area = `M${GUTTER} ${contextFloor}`;
+  let line = "";
   let level = contextFloor;
   for (const step of steps) {
     // Subagents have their own context, which would make the main agent's line jump.
     if (step.contextTokens !== null && !step.agentId && peak) level = contextFloor - (step.contextTokens / peak) * CONTEXT.height;
-    area += `L${GUTTER + step.index * slot} ${level}L${GUTTER + (step.index + 1) * slot} ${level}`;
+    line += `${line ? "L" : "M"}${GUTTER + step.index * slot} ${level}L${GUTTER + (step.index + 1) * slot} ${level}`;
   }
-  area += `L${right} ${contextFloor}Z`;
+  const area = `${line}L${right} ${contextFloor}L${GUTTER} ${contextFloor}Z`;
 
   const timeFloor = TIME.top + TIME.height;
   // Rounded because server and browser logarithms can differ in the last digit, which breaks hydration.
@@ -108,11 +111,18 @@ function Marks({ steps, slot, width }: { steps: StepPreview[]; slot: number; wid
 
   return (
     <>
+      <defs>
+        <linearGradient id="context-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--ink)" stopOpacity="0.28" />
+          <stop offset="1" stopColor="var(--ink)" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
       <text x={0} y={CONTEXT.top + 10}>Context</text>
       <text x={0} y={CONTEXT.top + 26} className="scale">{formatTokens(peak)} max</text>
       <line className="grid" x1={GUTTER} x2={right} y1={CONTEXT.top} y2={CONTEXT.top} />
       <line className="grid" x1={GUTTER} x2={right} y1={contextFloor} y2={contextFloor} />
-      <path className="context-area" d={area} />
+      <path fill="url(#context-fill)" d={area} />
+      <path className="context-line" d={line} />
 
       <text x={0} y={TIME.top + 10}>Tool time</text>
       <text x={0} y={TIME.top + 26} className="scale">log scale</text>
@@ -125,7 +135,10 @@ function Marks({ steps, slot, width }: { steps: StepPreview[]; slot: number; wid
       <line className="grid" x1={GUTTER} x2={right} y1={timeFloor} y2={timeFloor} />
 
       {EVENT_ROWS.map((row, index) => (
-        <text key={row.label} x={0} y={ROWS.top + index * ROWS.height + 12}>{row.label}</text>
+        <g key={row.label}>
+          <text x={0} y={ROWS.top + index * ROWS.height + 13}>{row.label}</text>
+          <rect className="lane" x={GUTTER} y={ROWS.top + index * ROWS.height} width={right - GUTTER} height={ROWS.height - 4} />
+        </g>
       ))}
 
       {steps.map((step) => {
@@ -133,11 +146,11 @@ function Marks({ steps, slot, width }: { steps: StepPreview[]; slot: number; wid
         const row = EVENT_ROWS.findIndex(({ kinds }) => kinds.includes(step.kind));
         const y = ROWS.top + row * ROWS.height;
         return (
-          <g key={step.index} className={trouble ? "mark-trouble" : "mark"}>
+          <g key={step.index} className={trouble ? "mark-trouble" : `mark-${step.kind}`}>
             {step.durationMs !== null && (
-              <rect x={left(step.index)} y={timeFloor - timeHeight(step.durationMs)} width={markWidth} height={timeHeight(step.durationMs)} />
+              <rect x={left(step.index)} y={timeFloor - timeHeight(step.durationMs)} width={markWidth} height={timeHeight(step.durationMs)} rx={Math.min(2, markWidth / 3)} />
             )}
-            <rect x={left(step.index)} y={trouble ? y : y + 4} width={markWidth} height={trouble ? 16 : 8} />
+            <rect x={GUTTER + step.index * slot + (slot - blockWidth) / 2} y={trouble ? y - 3 : y + 3} width={blockWidth} height={trouble ? 24 : 12} rx={Math.min(3, blockWidth / 3)} />
           </g>
         );
       })}

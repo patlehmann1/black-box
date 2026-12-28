@@ -12,14 +12,15 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "import": "tsx src/cli/import.ts",
-    "sample": "tsx scripts/build-samples.ts && tsx src/cli/import.ts --sample fixtures/sample-failed.jsonl fixtures/sample-clean.jsonl"
+    "sample": "tsx scripts/build-samples.ts && tsx src/cli/import.ts --sample fixtures .data/samples"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@electric-sql/pglite": "^0.6.4",
-    "@fontsource/b612": "^6.0.0",
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource/b612-mono": "^6.0.0",
     "drizzle-orm": "^0.45.4",
+    "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "postgres": "^4.4.0",
     "react": "19.3.1",
