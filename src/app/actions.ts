@@ -9,8 +9,13 @@ import { deleteCase, saveCase } from "@/lib/evals/cases";
 import { deleteEval, getEval, resumeEval, setEvalPublic, startEval, stopEval } from "@/lib/evals/evals";
 import { expectedSchema } from "@/lib/evals/score";
 import { evalRequestSchema } from "@/lib/evals/version";
+import { answerCall, createFork, deleteFork, getFork, resumeFork, setForkPublic, stopFork } from "@/lib/forks/forks";
+import { answerSchema, forkRequestSchema } from "@/lib/forks/types";
 import { investigate } from "@/lib/investigator/agent";
 import { deleteRun, finishInvestigation, getRun, getSteps, setPublic, startInvestigation } from "@/lib/runs";
+
+/** Browsers submit textareas with CRLF line endings, which would make unchanged text look edited. */
+const textField = (form: FormData, name: string) => String(form.get(name) ?? "").replaceAll("\r\n", "\n");
 
 async function ownedRun(id: string) {
   if (!(await isOwner())) throw new Error("Sign in as the owner first.");
@@ -81,8 +86,7 @@ export async function startEvalAction(_previous: string | null, form: FormData):
   if (!(await isOwner())) return "Sign in as the owner first.";
   const request = evalRequestSchema.safeParse({
     ...Object.fromEntries(form),
-    // Browsers submit textareas with CRLF line endings, which would make the built-in prompt look edited.
-    system: String(form.get("system") ?? "").replaceAll("\r\n", "\n"),
+    system: textField(form, "system"),
   });
   if (!request.success) return request.error.issues[0].message;
   const id = await startEval(await getDb(), request.data);
@@ -120,4 +124,60 @@ export async function deleteEvalAction(evalId: string) {
   const { db, id } = await ownedEval(evalId);
   await deleteEval(db, id);
   redirect("/evals");
+}
+
+export async function createForkAction(runId: string, _previous: string | null, form: FormData): Promise<string | null> {
+  const { db, run } = await ownedRun(runId);
+  const request = forkRequestSchema.safeParse({ ...Object.fromEntries(form), text: textField(form, "text") });
+  if (!request.success) return request.error.issues[0].message;
+  const made = await createFork(db, run, request.data);
+  if ("problem" in made) return made.problem;
+  redirect(`/runs/${run.id}/forks/${made.id}`);
+}
+
+async function ownedFork(runId: string, forkId: string) {
+  const { db, run } = await ownedRun(runId);
+  const fork = await getFork(db, run.id, forkId, true);
+  if (!fork) throw new Error("Fork not found.");
+  return { db, id: fork.id, path: `/runs/${run.id}/forks/${fork.id}`, runPath: `/runs/${run.id}` };
+}
+
+export async function answerCallAction(runId: string, forkId: string, _previous: string | null, form: FormData): Promise<string | null> {
+  const { db, id, path } = await ownedFork(runId, forkId);
+  const answer = answerSchema.safeParse({ ...Object.fromEntries(form), text: textField(form, "text") });
+  if (!answer.success) return answer.error.issues[0].message;
+  const { callId, text, failed } = answer.data;
+  const accepted = await answerCall(db, id, callId, { text, failed: failed === "on" });
+  revalidatePath(path);
+  return accepted ? null : "That call isn't waiting anymore.";
+}
+
+export async function simulateCallAction(runId: string, forkId: string, callId: string) {
+  const { db, id, path } = await ownedFork(runId, forkId);
+  await answerCall(db, id, callId, null);
+  revalidatePath(path);
+}
+
+export async function stopForkAction(runId: string, forkId: string) {
+  const { db, id, path } = await ownedFork(runId, forkId);
+  await stopFork(db, id);
+  revalidatePath(path);
+}
+
+export async function resumeForkAction(runId: string, forkId: string) {
+  const { db, id, path } = await ownedFork(runId, forkId);
+  await resumeFork(db, id);
+  revalidatePath(path);
+}
+
+export async function setForkPublicAction(runId: string, forkId: string, isPublic: boolean) {
+  const { db, id, path } = await ownedFork(runId, forkId);
+  await setForkPublic(db, id, isPublic);
+  revalidatePath(path);
+}
+
+export async function deleteForkAction(runId: string, forkId: string) {
+  const { db, id, runPath } = await ownedFork(runId, forkId);
+  await deleteFork(db, id);
+  redirect(runPath);
 }

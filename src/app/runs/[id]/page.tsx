@@ -2,13 +2,15 @@ import { ChevronLeft, Globe, Lock, Trash2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteRunAction, investigateAction, removeLabelAction, saveLabelAction, setPublicAction } from "@/app/actions";
+import { createForkAction, deleteRunAction, investigateAction, removeLabelAction, saveLabelAction, setPublicAction } from "@/app/actions";
 import { RunStatus } from "@/components/run-status";
 import { RunView } from "@/components/run-view";
 import { SubmitButton } from "@/components/submit-button";
 import { isOwner } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getCase, withStaleness } from "@/lib/evals/cases";
+import { listForks } from "@/lib/forks/forks";
+import { FORK_MODELS } from "@/lib/forks/types";
 import { formatCost, formatDate, formatDuration, formatTokens, plural } from "@/lib/format";
 import { getRun, getStepPreviews, latestInvestigation } from "@/lib/runs";
 
@@ -31,7 +33,7 @@ export default async function RunPage({ params, searchParams }: Props) {
   const run = await getRun(db, (await params).id, owner);
   if (!run) notFound();
 
-  const [steps, investigation, evalCase] = await Promise.all([getStepPreviews(db, run.id), latestInvestigation(db, run.id), owner ? getCase(db, run.id) : null]);
+  const [steps, investigation, forks, evalCase] = await Promise.all([getStepPreviews(db, run.id), latestInvestigation(db, run.id), listForks(db, run.id, owner), owner ? getCase(db, run.id) : null]);
   const requested = Number((await searchParams).step);
   const initialStep = Number.isInteger(requested) && requested >= 0 && requested < steps.length ? requested : (run.signals[0]?.steps[0] ?? 0);
 
@@ -63,7 +65,7 @@ export default async function RunPage({ params, searchParams }: Props) {
               </SubmitButton>
             </form>
             <form action={deleteRunAction.bind(null, run.id)}>
-              <SubmitButton pending="Deleting" confirm="Delete this run from Black Box? Its investigations, label, and eval results go with it.">
+              <SubmitButton pending="Deleting" confirm="Delete this run from Black Box? Its investigations, forks, label, and eval results go with it.">
                 <Trash2 aria-hidden="true" />Delete
               </SubmitButton>
             </form>
@@ -85,6 +87,11 @@ export default async function RunPage({ params, searchParams }: Props) {
         investigation={investigation}
         initialStep={initialStep}
         investigateAction={owner ? investigateAction.bind(null, run.id) : null}
+        fork={{
+          forks,
+          defaultModel: run.models.find((model) => model in FORK_MODELS) ?? null,
+          create: owner ? createForkAction.bind(null, run.id) : null,
+        }}
         label={owner ? {
           expected: evalCase?.expected ?? null,
           stale: evalCase ? withStaleness(evalCase).stale : false,

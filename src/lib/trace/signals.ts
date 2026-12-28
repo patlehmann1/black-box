@@ -1,12 +1,14 @@
-import type { RunPayload, Signal, Step } from "./types";
+import type { RunPayload, Signal, Step as FullStep } from "./types";
 
-const CHECK_COMMAND =
+export type CheckedStep = Pick<FullStep, "kind" | "status" | "agentId" | "toolName" | "input" | "text">;
+
+export const CHECK_COMMAND =
   /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|build|lint|typecheck)|npx\s+(?:tsc|jest|vitest|eslint)|dotnet\s+(?:test|build)|pytest|go\s+(?:test|build)|cargo\s+(?:test|build|clippy)|make\s+(?:test|check))\b/;
 
 const LOOP_LENGTH = 3;
 
 /** Finds failure patterns that need no model. They point at where to look and do not claim a root cause. */
-export function detectSignals(steps: Step[], endState: RunPayload["endState"]): Signal[] {
+export function detectSignals(steps: CheckedStep[], endState: RunPayload["endState"]): Signal[] {
   const signals: Signal[] = [];
   const tools = steps.flatMap((step, index) => (step.kind === "tool" ? [{ step, index }] : []));
 
@@ -20,7 +22,7 @@ export function detectSignals(steps: Step[], endState: RunPayload["endState"]): 
     });
   }
 
-  const latestCheck = new Map<string, { step: Step; index: number }>();
+  const latestCheck = new Map<string, { step: CheckedStep; index: number }>();
   for (const tool of tools) {
     const command = shellCommand(tool.step);
     if (command && CHECK_COMMAND.test(command)) latestCheck.set(command, tool);
@@ -40,7 +42,7 @@ export function detectSignals(steps: Step[], endState: RunPayload["endState"]): 
     signals.push({ code: "ended_on_failure", severity: "fail", title: "The last tool call failed", steps: [lastTool.index] });
   }
 
-  const calls = new Map<string, { step: Step; index: number }[]>();
+  const calls = new Map<string, { step: CheckedStep; index: number }[]>();
   for (const tool of tools) {
     const key = JSON.stringify([tool.step.agentId, tool.step.toolName, tool.step.input]);
     calls.set(key, [...(calls.get(key) ?? []), tool]);
@@ -84,11 +86,11 @@ export function detectSignals(steps: Step[], endState: RunPayload["endState"]): 
   return signals.sort((a, b) => Number(b.severity === "fail") - Number(a.severity === "fail"));
 }
 
-function indexesOf(steps: Step[], matches: (step: Step) => boolean): number[] {
+function indexesOf(steps: CheckedStep[], matches: (step: CheckedStep) => boolean): number[] {
   return steps.flatMap((step, index) => (matches(step) ? [index] : []));
 }
 
-function shellCommand(step: Step): string | null {
+export function shellCommand(step: Pick<CheckedStep, "toolName" | "input">): string | null {
   if (!step.input || (step.toolName !== "Bash" && step.toolName !== "PowerShell")) return null;
   try {
     const command = (JSON.parse(step.input) as { command?: unknown }).command;

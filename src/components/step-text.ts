@@ -30,7 +30,7 @@ export function toolLabel(name: string): string {
 }
 
 /** Tool previews are cut-off JSON, so pull out the first value instead of parsing. */
-export function stepPreviewText(step: StepPreview): string {
+export function stepPreviewText(step: Pick<StepPreview, "kind" | "preview">): string {
   if (step.kind !== "tool") return step.preview;
   return step.preview
     .replace(/^\{\s*"[^"]+":\s*"?/, "")

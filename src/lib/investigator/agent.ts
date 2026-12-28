@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Run, StoredStep } from "../db/schema";
 import { estimateCost } from "../trace/pricing";
 import type { Effort } from "../evals/version";
+import { describeError } from "../model-errors";
 import type { Report } from "./report";
 import { createTools, type Desk } from "./tools";
 
@@ -105,14 +106,4 @@ export async function investigate(run: Run, steps: StoredStep[], config = DEFAUL
   }
 
   return { report: desk.report, trail: desk.trail, error: desk.report ? null : error, outage: !desk.report && outage, costUsd };
-}
-
-function describeError(cause: unknown): string {
-  if (cause instanceof Anthropic.APIUserAbortError) return "The investigation hit its time limit.";
-  if (cause instanceof Anthropic.AuthenticationError) return "The Anthropic API rejected the credentials.";
-  if (cause instanceof Anthropic.RateLimitError) return "The Anthropic API rate limit was reached. Try again in a minute.";
-  if (cause instanceof Anthropic.APIConnectionError) return "Could not reach the Anthropic API.";
-  if (cause instanceof Anthropic.APIError && cause.status) return `The Anthropic API returned an error (${cause.status}).`;
-  console.error("Investigation failed", cause);
-  return "The investigation could not start. Check that ANTHROPIC_API_KEY is set on the server.";
 }

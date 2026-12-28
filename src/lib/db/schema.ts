@@ -1,7 +1,9 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import { sql } from "drizzle-orm";
-import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, json, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Expected, ResultStatus } from "../evals/score";
-import type { Version } from "../evals/version";
+import type { Effort, Version } from "../evals/version";
+import type { Change, ForkStatus, ForkStep, NewCalls, PendingCall } from "../forks/types";
 import type { Report } from "../investigator/report";
 import type { RunPayload, Signal, Step } from "../trace/types";
 
@@ -79,6 +81,31 @@ export const investigations = pgTable(
   ],
 );
 
+export const forks = pgTable(
+  "forks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    runId: uuid("run_id").notNull().references(() => runs.id, { onDelete: "cascade" }),
+    change: jsonb().$type<Change>().notNull(),
+    /** The first original step that the rerun replaces. */
+    start: integer().notNull(),
+    model: text().notNull(),
+    effort: text().$type<Effort>().notNull(),
+    newCalls: text("new_calls").$type<NewCalls>().notNull(),
+    status: text().$type<ForkStatus>().notNull().default("running"),
+    /** Stored as json, not jsonb, which reorders keys. The API rejects thinking blocks when the conversation around them changes. */
+    messages: json().$type<Anthropic.MessageParam[]>().notNull().default([]),
+    steps: jsonb().$type<ForkStep[]>().notNull().default([]),
+    pending: json().$type<PendingCall[]>().notNull().default([]),
+    error: text(),
+    costUsd: doublePrecision("cost_usd").default(0),
+    isPublic: boolean("is_public").notNull().default(false),
+    leasedUntil: timestamp("leased_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("forks_run").on(table.runId, table.createdAt)],
+);
+
 export const evalCases = pgTable("eval_cases", {
   runId: uuid("run_id").primaryKey().references(() => runs.id, { onDelete: "cascade" }),
   expected: jsonb().$type<Expected>().notNull(),
@@ -116,6 +143,7 @@ export const evalResults = pgTable(
 
 export type Run = typeof runs.$inferSelect;
 export type StoredStep = typeof steps.$inferSelect;
+export type Fork = typeof forks.$inferSelect;
 export type EvalRun = typeof evalRuns.$inferSelect;
 export type EvalResult = typeof evalResults.$inferSelect;
 export type Investigation = typeof investigations.$inferSelect;

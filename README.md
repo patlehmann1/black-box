@@ -11,6 +11,7 @@ It records [Claude Code](https://code.claude.com/docs) sessions today.
 - **Replays a run** step by step on a timeline of context size, tool time, and who acted. Every step has its own link.
 - **Flags likely failures** without a model: checks left failing, repeated failures, loops, API errors, interruptions, and denied tool calls.
 - **Investigates crashes** with an agent that reads the recording and reports the root cause. Each quote it cites must appear in the step it names, or the report goes back for correction.
+- **Forks a run** at any step of the main agent, with a new prompt, instruction, tool result, or model, and shows the rerun beside the original. No real commands run.
 - **Tests the investigator** against runs with known answers, and compares models, effort levels, and prompts side by side.
 
 ## Run it
@@ -41,6 +42,18 @@ npm run import -- --redact "Client Name" --redact "Project Codename"
 npm run import -- --dry-run --out payload.json    # inspect exactly what would be sent
 ```
 
+## Fork and rerun
+
+Open a run, select a step, and choose **Fork from step**. You can edit a prompt or a tool result, add an instruction, switch models, or change nothing to see how much a run varies by chance. Keep the page open while it works.
+
+The rerun never touches your files. Each tool call gets its result from one of three places, and the page shows which:
+
+- **Recorded:** the original made the same call, and every change to the project before it was also the same. A test run recorded after one fix is never reused for a different fix.
+- **Simulated:** a model works out what the call would have returned, using the recording as evidence.
+- **Written by hand:** you supply the result. Pick **Ask me for the result** to do this for every new call.
+
+Know the limits. A simulated result is a guess, so a passing test in a rerun is a lead to try for real, not proof. Recordings don't include Claude Code's system prompt, its tool definitions, or replayable thinking, so Black Box uses its own short prompt and tool descriptions. Even a retry with no changes is not an exact repeat. Reruns stop after 30 turns, use only the model you pick, and don't receive prompts you sent after the fork point.
+
 ## Evals
 
 An eval asks one question: does the investigator find the right cause?
@@ -63,7 +76,8 @@ Know the limits. The score checks the step, not the wording of the explanation. 
 
 - Redaction covers common API keys, tokens, private keys, passwords, emails, and home folder names. It works by pattern, so it can miss things. Use `--redact` for names and terms it can't know.
 - Runs are private until the owner publishes them. Re-importing a run makes it private again.
-- Investigating a run, or testing the investigator on it, sends its redacted steps to the Anthropic API.
+- Investigating a run, testing the investigator on it, or forking it sends its redacted steps to the Anthropic API.
+- Forks are private until you publish both the fork and its run. Re-importing a run deletes its forks.
 - Eval scores are private until you publish them. Visitors then see the totals, and individual answers only for runs you have also published.
 
 ## Deploy
@@ -81,6 +95,7 @@ Investigations run after the response is sent and can take up to five minutes, s
 |---|---|
 | Transcript parser, redaction, pricing, failure checks | `src/lib/trace` |
 | Investigator agent, its tools, and citation checks | `src/lib/investigator` |
+| Forks: rebuilding the conversation, reusing results, simulating the rest | `src/lib/forks` |
 | Eval scoring, labels, and the work queue | `src/lib/evals` |
 | Storage and access rules | `src/lib/runs.ts`, `src/lib/auth.ts` |
 | Importer | `src/cli/import.ts` |
@@ -96,5 +111,4 @@ npm test && npm run typecheck && npm run lint && npm audit
 ## Next
 
 - Publish investigator scores on labeled runs from real sessions
-- Fork a run at any step and rerun it from there
 - Live runs with approval gates and budget limits

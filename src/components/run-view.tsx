@@ -6,6 +6,7 @@ import type { Investigation } from "@/lib/db/schema";
 import type { StepPreview } from "@/lib/runs";
 import type { Signal } from "@/lib/trace/types";
 import { EvalLabel, type LabelControls } from "./eval-label";
+import { ForkPanel, type ForkControls } from "./fork-panel";
 import { InvestigationPanel } from "./investigation-panel";
 import { StepDetail } from "./step-detail";
 import { stepLabel, stepPreviewText } from "./step-text";
@@ -22,9 +23,10 @@ interface Props {
   initialStep: number;
   investigateAction: (() => Promise<void>) | null;
   label: LabelControls | null;
+  fork: ForkControls;
 }
 
-export function RunView({ runId, steps, signals, investigation, initialStep, investigateAction, label }: Props) {
+export function RunView({ runId, steps, signals, investigation, initialStep, investigateAction, label, fork }: Props) {
   const [selected, setSelected] = useState(initialStep);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -55,7 +57,7 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (event.metaKey || event.ctrlKey || event.altKey || target.closest("input, textarea, summary, a")) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || target.closest("input, textarea, select, summary, a")) return;
       if (event.key === " " && target.closest("button")) return;
       if (event.key === "ArrowLeft") select(Math.max(0, selected - 1));
       else if (event.key === "ArrowRight") select(Math.min(last, selected + 1));
@@ -130,6 +132,7 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
             </ul>
           </section>
           <InvestigationPanel investigation={investigation} action={investigateAction} onSelect={jump} />
+          <ForkPanel runId={runId} steps={steps} selected={selected} controls={fork} />
           {label && <EvalLabel controls={label} selected={selected} />}
         </div>
         <section className="panel reader" aria-label="Recorded steps">

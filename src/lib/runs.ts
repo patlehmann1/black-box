@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, ilike, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "./db";
-import { investigations, runs, steps, type Investigation, type Run, type StoredStep } from "./db/schema";
+import { forks, investigations, runs, steps, type Investigation, type Run, type StoredStep } from "./db/schema";
 import { saveCase } from "./evals/cases";
 import { INVESTIGATOR_MODEL, type InvestigationResult } from "./investigator/agent";
 import type { RunFacts } from "./overview";
@@ -72,6 +72,7 @@ export async function saveRun(db: Database, input: RunPayload): Promise<{ id: st
       .returning({ id: runs.id });
     await tx.delete(steps).where(eq(steps.runId, id));
     await tx.delete(investigations).where(eq(investigations.runId, id));
+    await tx.delete(forks).where(eq(forks.runId, id));
     for (let start = 0; start < payload.steps.length; start += INSERT_BATCH) {
       await tx.insert(steps).values(
         payload.steps.slice(start, start + INSERT_BATCH).map((step, offset) => ({
