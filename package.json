@@ -1,0 +1,48 @@
+{
+  "name": "black-box",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "import": "tsx src/cli/import.ts",
+    "sample": "tsx scripts/build-samples.ts && tsx src/cli/import.ts --sample fixtures/sample-failed.jsonl fixtures/sample-clean.jsonl"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource/b612": "^6.0.0",
+    "@fontsource/b612-mono": "^6.0.0",
+    "drizzle-orm": "^0.45.4",
+    "next": "16.5.3",
+    "postgres": "^4.4.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
+  }
+}
