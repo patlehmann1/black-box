@@ -9,7 +9,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { isOwner } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getEval, listEvals, type EvalWithResults } from "@/lib/evals/evals";
-import { grade, scoreboard } from "@/lib/evals/score";
+import { bySet, grade, RUN_SETS, scoreboard, type Scoreboard } from "@/lib/evals/score";
 import { versionDetail, versionLabel } from "@/lib/evals/version";
 import { formatCost, formatDate, formatDuration, plural } from "@/lib/format";
 import { describeOutcomes, OUTCOME_LABELS } from "@/lib/investigator/report";
@@ -37,7 +37,7 @@ export default async function EvalPage({ params, searchParams }: Props) {
   const score = scoreboard(evalRun.results);
   const unfinished = score.waiting + score.running;
   const hidden = new Set(evalRun.results.map(({ runId }) => runId)).size - new Set(evalRun.visible.map(({ runId }) => runId)).size;
-  const byRun = Map.groupBy(evalRun.visible, ({ runId }) => runId);
+  const byRun = Map.groupBy(bySet(evalRun.visible).flatMap(({ items }) => items), ({ runId }) => runId);
 
   return (
     <>
@@ -69,13 +69,7 @@ export default async function EvalPage({ params, searchParams }: Props) {
 
       {owner && unfinished > 0 && <EvalWorker evalId={evalRun.id} finished={evalRun.results.length - unfinished} total={evalRun.results.length} />}
 
-      <dl className="stats eval-stats">
-        <div><dt>Passed</dt><dd><Score tally={score.passed} /></dd></div>
-        <div><dt>Causes found</dt><dd><Score tally={score.causeFound} /></dd></div>
-        <div><dt>False alarms</dt><dd><Score tally={score.falseAlarms} bad /></dd></div>
-        <div><dt>Typical time</dt><dd><strong>{evalRun.version.kind === "rules" ? "Instant" : score.medianMs === null ? "None yet" : formatDuration(score.medianMs)}</strong></dd></div>
-        <div><dt>Cost</dt><dd><strong>{score.costUsd === null ? "Unknown" : formatCost(score.costUsd)}</strong></dd></div>
-      </dl>
+      {bySet(evalRun.results).map(({ set, items }) => <SetScore key={set} title={`${RUN_SETS[set]}: ${new Set(items.map(({ runId }) => runId)).size}`} score={scoreboard(items)} instant={evalRun.version.kind === "rules"} />)}
 
       {evalRun.reimported > 0 && (
         <p className="trouble">{plural(evalRun.reimported, "recording")} {evalRun.reimported === 1 ? "was" : "were"} imported again after this eval started. If they changed, these answers may not match the steps you see now, and comparing with a newer eval isn&apos;t fair.</p>
@@ -101,6 +95,7 @@ export default async function EvalPage({ params, searchParams }: Props) {
           <li key={runId} id={runId} className="panel">
             <div className="case-expected">
               <h2><Link href={`/runs/${runId}`}>{tries[0].title}</Link></h2>
+              {tries[0].isSample && <p>Sample</p>}
               <h3>Right answer</h3>
               <p>
                 {describeOutcomes(tries[0].expected.outcomes)}
@@ -120,6 +115,21 @@ export default async function EvalPage({ params, searchParams }: Props) {
         </details>
       )}
     </>
+  );
+}
+
+function SetScore({ title, score, instant }: { title: string; score: Scoreboard; instant: boolean }) {
+  return (
+    <section className="set-score">
+      <h2>{title}</h2>
+      <dl className="stats eval-stats">
+        <div><dt>Passed</dt><dd><Score tally={score.passed} /></dd></div>
+        <div><dt>Causes found</dt><dd><Score tally={score.causeFound} /></dd></div>
+        <div><dt>False alarms</dt><dd><Score tally={score.falseAlarms} bad /></dd></div>
+        <div><dt>Typical time</dt><dd><strong>{instant ? "Instant" : score.medianMs === null ? "None yet" : formatDuration(score.medianMs)}</strong></dd></div>
+        <div><dt>Cost</dt><dd><strong>{score.costUsd === null ? "Unknown" : formatCost(score.costUsd)}</strong></dd></div>
+      </dl>
+    </section>
   );
 }
 
@@ -169,6 +179,7 @@ function Comparison({ before, after }: { before: EvalWithResults; after: EvalWit
     const [was, now] = [share(before.visible, runId), share(after.visible, runId)];
     return was === null || now === null ? [] : [{ runId, title, change: now - was }];
   });
+  if (!shared.length) return <p className="lede">These two evals have no scored runs in common, so there is nothing to compare.</p>;
   const better = shared.filter(({ change }) => change > 0);
   const worse = shared.filter(({ change }) => change < 0);
   return (

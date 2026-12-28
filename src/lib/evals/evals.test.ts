@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openEmbedded, type Database } from "../db";
 import { evalRuns, runs } from "../db/schema";
@@ -11,7 +12,7 @@ import { Redactor } from "../trace/redact";
 import { runPayloadSchema } from "../trace/types";
 import { getCase, withStaleness } from "./cases";
 import { claimResults, getEval, listEvals, promptId, resumeEval, runResult, setEvalPublic, startEval, stopEval } from "./evals";
-import { alwaysSucceeded, grade, scoreboard, type Expected, type ScoredResult } from "./score";
+import { alwaysSucceeded, bySet, grade, scoreboard, type Expected, type ScoredResult } from "./score";
 import { versionDetail, type EvalRequest } from "./version";
 
 const report = (outcome: Report["outcome"], step: number | null): Report => ({
@@ -65,7 +66,7 @@ describe("scoreboard", () => {
 
 describe("stored evals", () => {
   const load = (name: string, expected?: Expected) => ({ ...parseClaudeCode([readFileSync(`fixtures/${name}.jsonl`, "utf8")], new Redactor()).payload!, expected });
-  const model: EvalRequest = { kind: "model", model: "claude-opus-5-6", effort: "low", trials: 3, system: INVESTIGATOR_PROMPT };
+  const model: EvalRequest = { kind: "model", runs: "both", model: "claude-opus-5-6", effort: "low", trials: 3, system: INVESTIGATOR_PROMPT };
   const answer = (extra: Partial<InvestigationResult>): InvestigationResult => ({ report: report("failed", 4), trail: [], error: null, outage: false, costUsd: 0.5, ...extra });
 
   let db: Database;
@@ -81,7 +82,7 @@ describe("stored evals", () => {
   });
 
   it("scores the automatic checks right away", async () => {
-    const id = await startEval(db, { kind: "rules" });
+    const id = await startEval(db, { kind: "rules", runs: "both" });
     const score = scoreboard((await getEval(db, id!, true))!.results);
     expect(score).toMatchObject({ passed: { count: 1, of: 2 }, causeFound: { count: 0, of: 1 }, falseAlarms: { count: 0, of: 1 }, costUsd: 0 });
   });
@@ -124,12 +125,12 @@ describe("stored evals", () => {
     longer.steps.push({ ...longer.steps[1], text: "One more thing." });
     await saveRun(db, longer);
     expect(withStaleness((await getCase(db, failedRun))!).stale).toBe(true);
-    const id = await startEval(db, { kind: "rules" });
+    const id = await startEval(db, { kind: "rules", runs: "both" });
     expect((await getEval(db, id!, true))!.results).toHaveLength(1);
   });
 
   it("shows visitors published scores, and answers only for published runs", async () => {
-    const id = (await startEval(db, { kind: "rules" }))!;
+    const id = (await startEval(db, { kind: "rules", runs: "both" }))!;
     expect(await listEvals(db, false)).toEqual([]);
     await setEvalPublic(db, id, true);
     await setPublic(db, failedRun, true);
@@ -138,12 +139,25 @@ describe("stored evals", () => {
     expect(seen.visible.map(({ runId }) => runId)).toEqual([failedRun]);
   });
 
+  it("tests real runs, samples, or both, and scores them apart", async () => {
+    await saveRun(db, { ...load("sample-clean", fine), externalId: "marked-sample", isSample: true });
+    const sets = async (runs: EvalRequest["runs"]) => {
+      const { results } = (await getEval(db, (await startEval(db, { kind: "rules", runs }))!, true))!;
+      return bySet(results).map(({ set, items }) => [set, items.length]);
+    };
+    expect(await sets("real")).toEqual([["real", 2]]);
+    expect(await sets("samples")).toEqual([["samples", 1]]);
+    expect(await sets("both")).toEqual([["real", 2], ["samples", 1]]);
+    await db.delete(runs).where(eq(runs.isSample, true));
+    expect(await startEval(db, { kind: "rules", runs: "samples" })).toBeNull();
+  });
+
   it("names built-in and custom prompts, and notices recordings imported since", async () => {
     const detail = async (system: string) => versionDetail((await getEval(db, (await startEval(db, { ...model, system }))!, true))!.version);
     expect(await detail(INVESTIGATOR_PROMPTS[0])).toMatch(/^Prompt 1 \(/);
     expect(await detail(INVESTIGATOR_PROMPT)).toMatch(/^Prompt 2 \(/);
     expect(await detail("Something else.")).toMatch(/^Custom prompt \(/);
-    const id = (await startEval(db, { kind: "rules" }))!;
+    const id = (await startEval(db, { kind: "rules", runs: "both" }))!;
     expect((await getEval(db, id, true))!.reimported).toBe(0);
     await saveRun(db, load("sample-failed", crashed));
     expect((await getEval(db, id, true))!.reimported).toBe(1);

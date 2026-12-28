@@ -35,12 +35,12 @@ export function reportFromRules(signals: Signal[]): Report {
 
 /** Returns null when there is nothing to test. Model versions are only queued here, because they take minutes and cost money. */
 export async function startEval(db: Database, request: EvalRequest): Promise<string | null> {
-  const cases = (await listCases(db)).map((found) => withStaleness(found)).filter((found) => !found.stale);
+  const cases = (await listCases(db)).map((found) => withStaleness(found)).filter((found) => !found.stale && (request.runs === "both" || found.isSample === (request.runs === "samples")));
   if (!cases.length) return null;
 
   const version: Version =
     request.kind === "rules"
-      ? request
+      ? { kind: "rules" }
       : {
           kind: "model",
           model: request.model,
@@ -153,7 +153,7 @@ export async function listEvals(db: Database, owner: boolean, id?: string) {
     .limit(EVAL_LIST_LIMIT);
   if (!found.length) return [];
   const rows = await db
-    .select({ result: evalResults, title: runs.title, runIsPublic: runs.isPublic, importedAt: runs.importedAt })
+    .select({ result: evalResults, title: runs.title, runIsPublic: runs.isPublic, importedAt: runs.importedAt, isSample: runs.isSample })
     .from(evalResults)
     .innerJoin(runs, eq(runs.id, evalResults.runId))
     .where(inArray(evalResults.evalRunId, found.map((evalRun) => evalRun.id)))
@@ -162,9 +162,9 @@ export async function listEvals(db: Database, owner: boolean, id?: string) {
     const results = rows.filter(({ result }) => result.evalRunId === evalRun.id);
     return {
       ...evalRun,
-      results: results.map(({ result }) => result),
+      results: results.map(({ result, isSample }) => ({ ...result, isSample })),
       reimported: new Set(results.filter(({ importedAt }) => importedAt > evalRun.createdAt).map(({ result }) => result.runId)).size,
-      visible: results.filter(({ runIsPublic }) => owner || runIsPublic).map(({ result, title }) => ({ ...result, title })),
+      visible: results.filter(({ runIsPublic }) => owner || runIsPublic).map(({ result, title, isSample }) => ({ ...result, title, isSample })),
     };
   });
 }

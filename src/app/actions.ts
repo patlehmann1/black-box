@@ -90,7 +90,7 @@ export async function startEvalAction(_previous: string | null, form: FormData):
   });
   if (!request.success) return request.error.issues[0].message;
   const id = await startEval(await getDb(), request.data);
-  if (!id) return "Label at least one run first.";
+  if (!id) return "There are no labeled runs of that kind yet.";
   redirect(`/evals/${id}`);
 }
 

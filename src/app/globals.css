@@ -185,8 +185,13 @@ td p { font-size: 13px; color: var(--soft); }
 .eval-label textarea, .eval-form textarea { width: 100%; resize: vertical; }
 .versions tbody th, .matrix tbody th { padding: 13px 18px; border: 0; font-size: 15px; font-weight: 400; color: inherit; vertical-align: top; }
 .versions tbody tr + tr > :is(th, td), .matrix tbody tr + tr > :is(th, td) { border-top: 1px solid var(--line); }
-.versions { min-width: 720px; }
-.versions .run-name { width: 36%; }
+.versions tbody tr.same-version > :is(th, td) { border-top: 0; padding-top: 0; }
+.versions .run-set { color: var(--ink); }
+.set-score { margin-bottom: 14px; }
+.set-score h2 { margin-bottom: 10px; font-size: 17px; }
+.versions { min-width: 600px; }
+.versions .run-name { width: 34%; }
+.versions :is(th, td):not(:first-child) { padding-inline: 10px; }
 th p { font-size: 13px; color: var(--soft); }
 .score { display: grid; gap: 6px; min-width: 84px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .score strong { font-size: 18px; font-weight: 600; color: var(--ink); }

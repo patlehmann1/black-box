@@ -7,7 +7,7 @@ import { isOwner } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listCases, withStaleness } from "@/lib/evals/cases";
 import { EVAL_LIST_LIMIT, listEvals, type EvalWithResults } from "@/lib/evals/evals";
-import { alwaysSucceeded, grade, scoreboard, type Expected } from "@/lib/evals/score";
+import { alwaysSucceeded, bySet, grade, RUN_SETS, scoreboard, type Expected, type RunSet, type Scoreboard } from "@/lib/evals/score";
 import { versionDetail, versionLabel } from "@/lib/evals/version";
 import { formatCost, formatDate, formatDuration, plural } from "@/lib/format";
 import { describeOutcomes } from "@/lib/investigator/report";
@@ -25,7 +25,11 @@ export default async function EvalsPage() {
 
   if (!owner && !evals.length) return <div className="empty"><h1>No evals yet</h1><p>No scores have been published here so far.</p></div>;
 
-  const baseline = alwaysSucceeded(ready.map(({ expected }) => expected));
+  const count = (isSample: boolean) => ready.filter((found) => found.isSample === isSample).length;
+  const baselines = bySet(ready).map(({ set, items }) => {
+    const { count: passed, of } = alwaysSucceeded(items.map(({ expected }) => expected));
+    return `${passed} of ${of} ${set === "samples" ? "samples" : "real runs"}`;
+  });
   const columns = evals.slice(0, COLUMNS);
   const rows = matrixRows(columns, owner ? cases : []);
 
@@ -65,8 +69,8 @@ export default async function EvalsPage() {
               </table>
             </div>
           )}
-          {evals.length > 0 && owner && baseline.of > 0 && (
-            <p className="footnote">For scale, always answering &quot;succeeded&quot; would pass {baseline.count} of today&apos;s {baseline.of} labeled runs.</p>
+          {evals.length > 0 && owner && baselines.length > 0 && (
+            <p className="footnote">For scale, always answering &quot;succeeded&quot; would pass {baselines.join(" and ")} with labels today.</p>
           )}
           {evals.length === EVAL_LIST_LIMIT && <p className="footnote">Showing the latest {EVAL_LIST_LIMIT}.</p>}
         </section>
@@ -74,7 +78,7 @@ export default async function EvalsPage() {
           <section className="panel">
             <h2>Test a version</h2>
             <p>{plural(ready.length, "labeled run")} ready{cases.length > ready.length && `, ${cases.length - ready.length} to relabel`}</p>
-            <EvalForm caseCount={ready.length} />
+            <EvalForm counts={{ real: count(false), samples: count(true) }} />
           </section>
         )}
       </div>
@@ -97,7 +101,7 @@ export default async function EvalsPage() {
                   <tr key={row.runId}>
                     <th scope="row">
                       <Link href={`/runs/${row.runId}`}>{row.title}</Link>
-                      <p>{describeExpected(row.expected)}{row.stale && <span className="trouble"> Needs a new label.</span>}</p>
+                      <p>{row.isSample && "Sample. "}{describeExpected(row.expected)}{row.stale && <span className="trouble"> Needs a new label.</span>}</p>
                     </th>
                     {columns.map((evalRun) => <Cell key={evalRun.id} evalRun={evalRun} runId={row.runId} />)}
                   </tr>
@@ -121,15 +125,16 @@ interface MatrixRow {
   title: string;
   expected: Expected;
   stale: boolean;
+  isSample: boolean;
 }
 
-/** Labeled runs, plus runs that were tested earlier and have since lost their label. Runs with a cause come first. */
+/** Labeled runs, plus runs that were tested earlier and have since lost their label. Real runs come first, then runs with a cause. */
 function matrixRows(columns: EvalWithResults[], cases: MatrixRow[]): MatrixRow[] {
   const rows = new Map<string, MatrixRow>(cases.map((found) => [found.runId, found]));
-  for (const { runId, title, expected } of columns.flatMap(({ visible }) => visible)) {
-    if (!rows.has(runId)) rows.set(runId, { runId, title, expected, stale: false });
+  for (const { runId, title, expected, isSample } of columns.flatMap(({ visible }) => visible)) {
+    if (!rows.has(runId)) rows.set(runId, { runId, title, expected, stale: false, isSample });
   }
-  return [...rows.values()].sort((a, b) => Number(b.expected.causeSteps.length > 0) - Number(a.expected.causeSteps.length > 0) || a.title.localeCompare(b.title));
+  return [...rows.values()].sort((a, b) => Number(a.isSample) - Number(b.isSample) || Number(b.expected.causeSteps.length > 0) - Number(a.expected.causeSteps.length > 0) || a.title.localeCompare(b.title));
 }
 
 function VersionRow({ evalRun, owner }: { evalRun: EvalWithResults; owner: boolean }) {
@@ -144,11 +149,17 @@ function VersionRow({ evalRun, owner }: { evalRun: EvalWithResults; owner: boole
     score.skipped > 0 && `${score.skipped} skipped`,
     owner && evalRun.isPublic && "Public",
   ];
+  return bySet(evalRun.results).map(({ set, items }, index) => <ScoreRow key={set} evalRun={evalRun} set={set} score={scoreboard(items)} notes={index ? null : notes.filter(Boolean).join(", ")} />);
+}
+
+/** An eval that covers both sets gets a row for each. Only the first repeats the version's details. */
+function ScoreRow({ evalRun, set, score, notes }: { evalRun: EvalWithResults; set: RunSet; score: Scoreboard; notes: string | null }) {
   return (
-    <tr>
+    <tr className={notes === null ? "same-version" : undefined}>
       <th scope="row" className="run-name">
-        <Link href={`/evals/${evalRun.id}`}>{versionLabel(evalRun.version)}</Link>
-        <p>{notes.filter(Boolean).join(", ")}</p>
+        {notes !== null && <Link href={`/evals/${evalRun.id}`}>{versionLabel(evalRun.version)}</Link>}
+        <p className="run-set">{RUN_SETS[set]}</p>
+        {notes !== null && <p>{notes}</p>}
       </th>
       <td><Score tally={score.passed} /></td>
       <td><Score tally={score.causeFound} /></td>

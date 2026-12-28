@@ -17,10 +17,13 @@ export type Effort = (typeof EFFORTS)[number];
 
 export const TRIALS = [1, 3] as const;
 
+const runs = z.enum(["real", "samples", "both"]);
+
 export const evalRequestSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("rules") }),
+  z.object({ kind: z.literal("rules"), runs }),
   z.object({
     kind: z.literal("model"),
+    runs,
     model: z.enum(Object.keys(EVAL_MODELS) as [keyof typeof EVAL_MODELS]),
     effort: z.enum(EFFORTS),
     trials: z.coerce.number().refine((value) => TRIALS.some((trials) => trials === value)),

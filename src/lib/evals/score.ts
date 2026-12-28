@@ -84,6 +84,16 @@ export function scoreboard(results: ScoredResult[]): Scoreboard {
   };
 }
 
+export const RUN_SETS = { real: "Real runs", samples: "Samples" } as const;
+export type RunSet = keyof typeof RUN_SETS;
+
+/** Samples are easier than real runs, so the two never share a score. Real runs come first, and empty sets are left out. */
+export function bySet<Item extends { isSample: boolean }>(items: Item[]): { set: RunSet; items: Item[] }[] {
+  return (Object.keys(RUN_SETS) as RunSet[])
+    .map((set) => ({ set, items: items.filter(({ isSample }) => isSample === (set === "samples")) }))
+    .filter(({ items }) => items.length > 0);
+}
+
 /** What a version that always said "succeeded, nothing went wrong" would pass. A useful score has to beat it. */
 export const alwaysSucceeded = (cases: Expected[]): Tally => ({
   count: cases.filter((expected) => expected.outcomes.includes("succeeded") && !expected.causeSteps.length).length,

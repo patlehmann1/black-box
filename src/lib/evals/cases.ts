@@ -27,7 +27,7 @@ export const withStaleness = <Case extends { tape: string; currentTape: string }
 
 function selectCases(db: Database) {
   return db
-    .select({ runId: evalCases.runId, title: runs.title, expected: evalCases.expected, tape: evalCases.tape, currentTape: runs.tape })
+    .select({ runId: evalCases.runId, title: runs.title, isSample: runs.isSample, expected: evalCases.expected, tape: evalCases.tape, currentTape: runs.tape })
     .from(evalCases)
     .innerJoin(runs, eq(runs.id, evalCases.runId))
     .$dynamic();

@@ -3,18 +3,20 @@
 import { useState } from "react";
 import { startEvalAction } from "@/app/actions";
 import { plural } from "@/lib/format";
+import { RUN_SETS, type RunSet } from "@/lib/evals/score";
 import { EFFORTS, EVAL_MODELS, TRIALS } from "@/lib/evals/version";
 import { INVESTIGATOR_PROMPT, INVESTIGATOR_PROMPTS, promptName } from "@/lib/investigator/prompts";
 import { useFormAction } from "./use-form-action";
 
-export function EvalForm({ caseCount }: { caseCount: number }) {
+export function EvalForm({ counts }: { counts: Record<RunSet, number> }) {
   const { error, pending, onSubmit } = useFormAction(startEvalAction);
   const [kind, setKind] = useState("model");
+  const [runs, setRuns] = useState<RunSet | "both">(counts.real ? "real" : "samples");
   const [model, setModel] = useState("claude-opus-5-6");
   const [effort, setEffort] = useState("medium");
   const [trials, setTrials] = useState("1");
   const [system, setSystem] = useState(INVESTIGATOR_PROMPT);
-  const investigations = caseCount * Number(trials);
+  const investigations = (runs === "both" ? counts.real + counts.samples : counts[runs]) * Number(trials);
 
   return (
     <form onSubmit={onSubmit} className="eval-form">
@@ -22,6 +24,12 @@ export function EvalForm({ caseCount }: { caseCount: number }) {
       <select id="eval-kind" name="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
         <option value="model">The investigator</option>
         <option value="rules">Automatic checks (free baseline)</option>
+      </select>
+      <label htmlFor="eval-runs">Runs</label>
+      <select id="eval-runs" name="runs" value={runs} onChange={(event) => setRuns(event.target.value as RunSet | "both")}>
+        <option value="real">{RUN_SETS.real} ({counts.real})</option>
+        <option value="samples">{RUN_SETS.samples} ({counts.samples})</option>
+        <option value="both">Both, scored separately ({counts.real + counts.samples})</option>
       </select>
       {kind === "model" && (
         <>

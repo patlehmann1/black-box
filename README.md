@@ -59,7 +59,7 @@ Know the limits. A simulated result is a guess, so a passing test in a rerun is 
 An eval asks one question: does the investigator find the right cause?
 
 1. Open a run and choose **Label this run**. Record how it turned out and the step where it first went wrong. You can accept more than one answer. `npm run sample` loads 17 runs that are already labeled.
-2. Open **Evals**, pick a model, effort level, and prompt, and run it. Keep the page open while it works.
+2. Open **Evals**, choose real runs, samples, or both, pick a model, effort level, and prompt, and run it. Keep the page open while it works.
 3. Compare versions run by run.
 
 The built-in prompts are numbered, and old ones stay in the list, so you can always test a new prompt against the last one on the same recordings.
@@ -67,12 +67,13 @@ The built-in prompts are numbered, and old ones stay in the list, so you can alw
 How scoring works:
 
 - A pass needs the right outcome and the right step. For a run where nothing went wrong, the right answer is no cause at all, so false alarms count against a version.
+- Samples and real runs are always scored separately, even when one eval covers both.
 - The automatic checks can be scored too. They're free, and they set the bar a model has to beat.
 - API outages are reported as errors, not misses, and can be retried. A run that ends without a report is a miss.
 - Another model never fills in during an eval, so every score belongs to the model it names.
 - If a recording changes after it was labeled, it sits out until you check the label again.
 
-Know the limits. The score checks the step, not the wording of the explanation. The sample runs were written for this project, so they are easier to agree on than real ones. With few runs, a small difference between versions can be luck. Label your own runs for a score you can trust.
+Know the limits. The score checks the step, not the wording of the explanation. The sample runs were written for this project, so they are easier to agree on than real ones. With few runs, a small difference between versions can be luck. Label your own runs for a score you can trust, and label each one before you investigate it, so the answer doesn't sway yours.
 
 The sample set was corrected once, after the first scored eval. Prompt 1 passed 11 of the original 17 and found all 8 causes. Checking its misses showed that most came from sample runs that didn't prove their own success, and one label was wrong. Those runs were rewritten, and Prompt 2 added a rule for missing evidence. Scores from before and after that change can't be compared, and the later ones come from a set that was fixed with the answers in view.
 
