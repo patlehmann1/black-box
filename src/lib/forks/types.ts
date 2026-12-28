@@ -26,6 +26,8 @@ export type ForkStep = Pick<Step, "kind" | "status" | "agentId" | "toolName" | "
   source: ResultSource | null;
   /** The original step whose result was reused. */
   recordedStep: number | null;
+  /** What a simulated result made up, or null when it all follows from the recording. Missing on older forks. */
+  invented?: string | null;
 };
 
 export interface PendingCall {

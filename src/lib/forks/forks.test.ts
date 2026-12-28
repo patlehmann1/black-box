@@ -88,11 +88,11 @@ describe("rerunning", () => {
   const payload = () => parseClaudeCode([readFileSync("fixtures/sample-failed.jsonl", "utf8")], new Redactor()).payload!;
   const request = (extra: Partial<ForkRequest> = {}): ForkRequest => ({ step: 4, kind: "instruction", text: "Check the time zone.", model: "claude-opus-5-6", effort: "low", newCalls: "simulate", ...extra });
   const say = (text: string) => ({ content: [{ type: "text", text }], stop_reason: "end_turn" });
-  const use = (...calls: [name: string, input: object][]) => ({
+  const callTools = (...calls: [name: string, input: object][]) => ({
     content: calls.map(([name, input]) => ({ type: "tool_use", id: `t${Math.random()}`, name, input })),
     stop_reason: "tool_use",
   });
-  const simulated = (output: string, failed = false) => say(JSON.stringify({ output, failed }));
+  const simulated = (output: string, failed = false, invented = "") => say(JSON.stringify({ output, failed, invented }));
 
   let db: Database;
   let run: Run;
@@ -130,7 +130,7 @@ describe("rerunning", () => {
   it("reuses recorded results, simulates the rest, and finishes", async () => {
     const [recorded] = (await getSteps(db, run.id)).filter((item) => item.kind === "tool");
     const id = await start();
-    const { fork, requests } = await work(id, [use([recorded.toolName!, JSON.parse(recorded.input!)]), use(["Read", { file_path: "/new.ts" }]), simulated("File does not exist.", true), say("Done.")]);
+    const { fork, requests } = await work(id, [callTools([recorded.toolName!, JSON.parse(recorded.input!)]), callTools(["Read", { file_path: "/new.ts" }]), simulated("File does not exist.", true), say("Done.")]);
     expect(fork).toMatchObject({ status: "done", error: null, pending: [], leasedUntil: null });
     expect(fork.steps.map(({ source, status }) => [source, status])).toEqual([["recorded", "error"], ["simulated", "error"], [null, "ok"]]);
     expect(fork.steps[0].text).toBe(recorded.text);
@@ -139,9 +139,25 @@ describe("rerunning", () => {
     expect(requests[3].messages.slice(0, requests[1].messages.length)).toEqual(requests[1].messages);
   });
 
+  it("marks what the simulator made up, even when it doesn't say so", async () => {
+    const read = (file_path: string) => callTools(["Read", { file_path }]);
+    const known = JSON.parse((await getSteps(db, run.id)).find((item) => item.toolName === "Read")!.input!).file_path;
+    const { fork } = await work(await start(), [
+      read("/a.ts"), simulated("export {}", false, "The contents of a.ts."),
+      read("/b.ts"), simulated("export {}"),
+      read("/c.ts"), simulated("File does not exist.", true),
+      callTools(["Edit", { file_path: known, old_string: "a", new_string: "b" }]), simulated("The file has been updated."),
+      read(known), simulated("export {}"),
+      say("Done."),
+    ]);
+    expect(fork.steps.filter(({ kind }) => kind === "tool").map(({ invented }) => invented)).toEqual([
+      "The contents of a.ts.", "The recording never shows this file's contents.", null, null, null,
+    ]);
+  });
+
   it("asks the person, then carries on with their answer", async () => {
     const id = await start({ newCalls: "ask" });
-    const { fork } = await work(id, [use(["Read", { zebra: 1, file_path: "/new.ts" }], ["Read", { file_path: "/other.ts" }])]);
+    const { fork } = await work(id, [callTools(["Read", { zebra: 1, file_path: "/new.ts" }], ["Read", { file_path: "/other.ts" }])]);
     expect(fork.status).toBe("waiting");
     expect(await claimFork(db, id)).toBeNull();
     expect(await answerCall(db, id, "wrong", { text: "", failed: false })).toBe(false);
@@ -157,7 +173,7 @@ describe("rerunning", () => {
 
   it("keeps finished work after an outage and resumes from there", async () => {
     const id = await start();
-    const broken = await work(id, [use(["Read", { file_path: "/new.ts" }]), simulated("export {}")]);
+    const broken = await work(id, [callTools(["Read", { file_path: "/new.ts" }]), simulated("export {}")]);
     expect(broken.fork).toMatchObject({ status: "error", error: "The Anthropic API returned an error (500)." });
     await resumeFork(db, id);
     const { fork, requests } = await work(id, [say("Done.")]);
@@ -168,7 +184,7 @@ describe("rerunning", () => {
 
   it("hands over to the next request when its time is up, and to one worker at a time", async () => {
     const id = await start();
-    const { fork } = await work(id, [use(["Read", { file_path: "/new.ts" }])], -1);
+    const { fork } = await work(id, [callTools(["Read", { file_path: "/new.ts" }])], -1);
     expect(fork).toMatchObject({ status: "running", leasedUntil: null });
     expect(await claimFork(db, id)).toBeTruthy();
     expect(await claimFork(db, id)).toBeNull();
@@ -185,13 +201,13 @@ describe("rerunning", () => {
 
   it("stops an agent that never finishes", async () => {
     const id = await start({ step: 0, kind: "retry" });
-    const call = use(["Read", { file_path: "/new.ts" }]);
+    const call = callTools(["Read", { file_path: "/new.ts" }]);
     const { fork } = await work(id, Array.from({ length: MAX_TURNS * 2 }, (_, index) => (index % 2 ? simulated("export {}") : call)));
     expect(fork).toMatchObject({ status: "failed", error: `The rerun was cut off after ${MAX_TURNS} turns.` });
   });
 
   it("asks the person when the simulator gives nothing usable", async () => {
-    const { fork } = await work(await start(), [use(["Read", { file_path: "/new.ts" }]), { content: [], stop_reason: "refusal" }]);
+    const { fork } = await work(await start(), [callTools(["Read", { file_path: "/new.ts" }]), { content: [], stop_reason: "refusal" }]);
     expect(fork.status).toBe("waiting");
   });
 

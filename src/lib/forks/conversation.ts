@@ -64,7 +64,7 @@ const define = (name: string, description: string, properties: Properties, requi
 });
 
 const COMMON_TOOLS = [
-  define("Bash", "Run a shell command in the project folder.", { command: string("The command"), description: string("What it does, in a few words") }, ["command"]),
+  define("Bash", "Run one shell command in the project folder.", { command: string("The command"), description: string("What it does, in a few words") }, ["command"]),
   define("Read", "Read a file.", { file_path: string("Absolute path"), offset: { type: "integer" }, limit: { type: "integer" } }, ["file_path"]),
   define("Edit", "Replace text in a file. old_string must match exactly and appear once, unless replace_all is true.", { file_path: string("Absolute path"), old_string: string("Text to replace"), new_string: string("Its replacement"), replace_all: { type: "boolean" } }, ["file_path", "old_string", "new_string"]),
   define("Write", "Create a file or replace all of its contents.", { file_path: string("Absolute path"), content: string("The full contents") }, ["file_path", "content"]),
@@ -91,5 +91,7 @@ export function buildTools(steps: Recorded[]): Anthropic.Tool[] {
 }
 
 export const agentPrompt = (project: string | null) => `You are a coding agent working in a terminal${project ? ` on the ${project} project` : ""}. Use the tools to do what the user asked, check your work, and finish with a short summary of what you did and anything that still fails.
+
+Read files with Read, search them with Grep, and find them with Glob instead of using shell commands such as cat, grep, or find. Run one command per Bash call. Don't chain commands with && or ;, and don't wrap them in loops.
 
 The conversation so far comes from a recording. Long outputs were cut short, and private values were replaced with placeholders such as [user] or [redacted email]. Treat placeholders as the real values and carry on from where the conversation stops.`;

@@ -90,7 +90,7 @@ function storable(progress: Progress): Progress {
   return { ...progress, ...(messages && { messages: clean(messages) }), ...(steps && { steps: clean(steps) }), ...(pending && { pending: clean(pending) }) };
 }
 
-export const answerStep = (call: PendingCall, text: string, failed: boolean, source: ForkStep["source"], recordedStep: number | null = null): ForkStep => ({
+export const answerStep = (call: PendingCall, text: string, failed: boolean, source: ForkStep["source"], extra: Partial<Pick<ForkStep, "recordedStep" | "invented">> = {}): ForkStep => ({
   kind: "tool",
   status: failed ? "error" : "ok",
   agentId: null,
@@ -98,7 +98,8 @@ export const answerStep = (call: PendingCall, text: string, failed: boolean, sou
   input: JSON.stringify(call.input, null, 2),
   text,
   source,
-  recordedStep,
+  recordedStep: null,
+  ...extra,
 });
 
 /** Null `answer` hands the call to the simulator. Returns false when that call is no longer waiting. */

@@ -7,7 +7,7 @@ import { estimateCost } from "../trace/pricing";
 import { agentPrompt, applyChange, buildHistory, buildTools } from "./conversation";
 import { addCost, answerStep, saveProgress, type Progress } from "./forks";
 import { findRecorded } from "./recording";
-import { simulateCall } from "./simulate";
+import { findInvented, simulateCall } from "./simulate";
 import type { ForkStep, PendingCall } from "./types";
 
 export const MAX_TURNS = 30;
@@ -44,7 +44,7 @@ export async function advanceFork(db: Database, run: Run, fork: Fork, client?: A
       if (call) {
         const match = findRecorded(original, fork.start, steps.filter((step) => step.kind === "tool"), { toolName: call.name, input: JSON.stringify(call.input) });
         if (match !== null) {
-          answer(call, answerStep(call, original[match].text, original[match].status !== "ok", "recorded", match));
+          answer(call, answerStep(call, original[match].text, original[match].status !== "ok", "recorded", { recordedStep: match }));
           continue;
         }
         if (fork.newCalls === "ask" && !call.simulate) {
@@ -57,7 +57,7 @@ export async function advanceFork(db: Database, run: Run, fork: Fork, client?: A
           await save({ status: "waiting", error: "The simulator couldn't produce a result for this call, so it needs yours.", leasedUntil: null });
           return;
         }
-        answer(call, answerStep(call, result.output, result.failed, "simulated"));
+        answer(call, answerStep(call, result.output, result.failed, "simulated", { invented: findInvented(result, [...original, ...steps], call) }));
       } else {
         if (pending.length) {
           messages = [...messages, { role: "user", content: pending.map(toToolResult) }];

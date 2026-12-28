@@ -44,6 +44,7 @@ export default async function ForkPage({ params }: Props) {
   const waitingCall = fork.status === "waiting" ? fork.pending.find((call) => !call.answer) : undefined;
   const count = (source: ResultSource) => fork.steps.filter((step) => step.source === source).length;
   const simulated = count("simulated");
+  const invented = fork.steps.filter((step) => step.invented).length;
   const sources = [count("recorded") && `${count("recorded")} recorded`, simulated && `${simulated} simulated`, count("person") && `${count("person")} written by hand`].filter(Boolean);
   const active = fork.status === "running" || fork.status === "waiting";
 
@@ -117,8 +118,13 @@ export default async function ForkPage({ params }: Props) {
         <section aria-labelledby="rerun-heading">
           <h2 id="rerun-heading">Rerun</h2>
           <Findings signals={active ? null : newFindings([...before, ...fork.steps], "finished")} />
-          {simulated > 0 && <p className="fork-caution">A model made up {simulated === 1 ? "one result" : `${simulated} results`} here. Treat this as a lead to try for real, not proof that the change works.</p>}
-          <ol className="fork-steps">{fork.steps.map((step, index) => <StepRow key={index} step={step} note={<Source step={step} runId={run.id} />} />)}</ol>
+          {simulated > 0 && (
+            <div className="fork-caution">
+              <p>A model simulated {plural(simulated, "result")} here. Treat this as a lead to try for real, not proof that the change works.</p>
+              {invented > 0 && <p className="trouble">{invented === 1 ? "One of them includes" : `${invented} of them include`} details that aren&apos;t in the recording. The agent treated those as real, so check them before you trust its conclusions.</p>}
+            </div>
+          )}
+          <ol className="fork-steps">{fork.steps.map((step, index) => <StepRow key={index} step={step} note={<Source step={step} runId={run.id} />} invented={step.invented} />)}</ol>
           {!fork.steps.length && <p>{active ? "Nothing yet." : "It stopped before doing anything."}</p>}
         </section>
       </div>
@@ -138,16 +144,17 @@ function Findings({ signals }: { signals: ReturnType<typeof detectSignals> | nul
 
 function Source({ step, runId }: { step: ForkStep; runId: string }) {
   if (step.source === "recorded") return <Link href={`/runs/${runId}?step=${step.recordedStep}`}>Result from step {step.recordedStep}</Link>;
-  if (step.source === "simulated") return <span className="source-simulated">Simulated</span>;
+  if (step.source === "simulated") return <span className={step.invented ? "trouble" : "source-simulated"}>{step.invented ? "Simulated, partly invented" : "Simulated"}</span>;
   return step.source === "person" ? "Written by hand" : null;
 }
 
-function StepRow({ step, note }: { step: Recorded; note: React.ReactNode }) {
+function StepRow({ step, note, invented }: { step: Recorded; note: React.ReactNode; invented?: string | null }) {
   const preview = stepPreviewText({ kind: step.kind, preview: ((step.kind === "tool" ? step.input : step.text) ?? "").slice(0, 200) });
   return (
     <li className={`fork-step kind-${step.kind} ${step.status}`}>
       <div className="fork-step-head"><span className="step-label">{stepLabel(step)}</span><span>{note}</span></div>
-      {step.kind === "assistant" ? (
+      {invented && <p className="fork-invented">{invented}</p>}
+      {step.kind === "assistant" || step.kind === "thinking" ? (
         <p>{step.text}</p>
       ) : (
         <details>

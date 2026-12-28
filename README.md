@@ -49,10 +49,10 @@ Open a run, select a step, and choose **Fork from step**. You can edit a prompt 
 The rerun never touches your files. Each tool call gets its result from one of three places, and the page shows which:
 
 - **Recorded:** the original made the same call, and every change to the project before it was also the same. A test run recorded after one fix is never reused for a different fix.
-- **Simulated:** a model works out what the call would have returned, using the recording as evidence.
+- **Simulated:** a model works out what the call would have returned, using the recording as evidence. Details it had to make up, such as a file the recording never shows, are marked as invented.
 - **Written by hand:** you supply the result. Pick **Ask me for the result** to do this for every new call.
 
-Know the limits. A simulated result is a guess, so a passing test in a rerun is a lead to try for real, not proof. Recordings don't include Claude Code's system prompt, its tool definitions, or replayable thinking, so Black Box uses its own short prompt and tool descriptions. Even a retry with no changes is not an exact repeat. Reruns stop after 30 turns, use only the model you pick, and don't receive prompts you sent after the fork point.
+Know the limits. A simulated result is a guess, so a passing test in a rerun is a lead to try for real, not proof. The invented marks come mostly from the simulator itself, so it can miss some. Recordings don't include Claude Code's system prompt, its tool definitions, or replayable thinking, so Black Box uses its own short prompt and tool descriptions. Even a retry with no changes is not an exact repeat. Reruns stop after 30 turns, use only the model you pick, and don't receive prompts you sent after the fork point.
 
 ## Evals
 

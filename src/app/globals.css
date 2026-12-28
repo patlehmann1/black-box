@@ -257,7 +257,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--fail); }
 .fork-compare h2 { font-size: 18px; }
 .fork-findings { color: var(--soft); }
 .fork-findings .trouble { color: var(--fail-text); }
-.fork-compare > section > .fork-caution { padding: 10px 14px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); }
+.fork-caution { display: grid; gap: 8px; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); }
 .fork-steps { display: grid; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .fork-steps:empty { display: none; }
 .fork-step { --kind: var(--system); display: grid; gap: 4px; padding: 12px 16px; }
@@ -270,6 +270,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--fail); }
 .fork-step-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; }
 .fork-step-head > :last-child { font-size: 13px; color: var(--soft); }
 .fork-step-head .source-simulated { color: var(--ink); }
+.fork-step.kind-thinking > p { color: var(--soft); }
+.fork-step > .fork-invented { font-size: 14px; color: var(--fail-text); }
 .fork-step > p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fork-step summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fork-step pre { max-height: 340px; overflow-y: auto; margin-top: 8px; padding: 11px 14px; border-radius: 7px; background: var(--ground); color: var(--ink); }
