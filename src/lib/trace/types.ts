@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { expectedSchema } from "../evals/score";
 
 export const MAX_TEXT = 8_000;
 
@@ -26,7 +27,8 @@ export const runPayloadSchema = z.object({
   unpricedMessages: z.number().int().nonnegative(),
   isSample: z.boolean().default(false),
   steps: z.array(stepSchema).min(1).max(20_000),
-});
+  expected: expectedSchema.optional(),
+}).refine((run) => (run.expected?.causeSteps ?? []).every((step) => step < run.steps.length), "The label names a step that does not exist.");
 
 export type Step = z.infer<typeof stepSchema>;
 export type RunPayload = z.infer<typeof runPayloadSchema>;

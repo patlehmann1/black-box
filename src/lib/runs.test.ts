@@ -80,7 +80,7 @@ describe("stored runs", () => {
     const first = await startInvestigation(db, id);
     expect(first).toBeTruthy();
     expect(await startInvestigation(db, id)).toBeNull();
-    await finishInvestigation(db, first!, { report: null, trail: [], error: "No", costUsd: 0 });
+    await finishInvestigation(db, first!, { report: null, trail: [], error: "No", outage: false, costUsd: 0 });
     expect(await latestInvestigation(db, id)).toMatchObject({ status: "failed", error: "No" });
     expect(await startInvestigation(db, id)).toBeTruthy();
   });
@@ -111,7 +111,7 @@ describe("investigate", () => {
       },
     });
     const { id } = await saveRun(db, payload());
-    const result = await investigate((await getRun(db, id, true))!, await getSteps(db, id), client);
+    const result = await investigate((await getRun(db, id, true))!, await getSteps(db, id), undefined, client);
     return { result, requests };
   }
 

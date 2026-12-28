@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parseClaudeCode } from "../lib/trace/claude-code";
 import { Redactor } from "../lib/trace/redact";
+import type { RunPayload } from "../lib/trace/types";
 
 const HELP = `Import Claude Code sessions into Black Box.
 
@@ -18,6 +19,7 @@ Secrets are stripped on this machine before anything is sent.
   --redact <text>    Also strip this text. Repeat for several.
   --dry-run          Show what would be sent, and send nothing
   --out <file>       With --dry-run, write the exact payloads to a file
+  --labels <file>    Attach eval labels from a JSON file, keyed by session id
   --sample           Mark the runs as made-up sample data
 `;
 
@@ -30,6 +32,7 @@ async function main() {
       redact: { type: "string", multiple: true, default: [] },
       "dry-run": { type: "boolean", default: false },
       out: { type: "string" },
+      labels: { type: "string" },
       sample: { type: "boolean", default: false },
       help: { type: "boolean", default: false },
     },
@@ -48,6 +51,7 @@ async function main() {
   const files = positionals.length ? await expandPaths(positionals) : await findSessions(latest, values.project);
   if (!files.length) return console.log("No sessions found.");
 
+  const labels = values.labels ? (JSON.parse(await readFile(values.labels, "utf8")) as Record<string, RunPayload["expected"]>) : {};
   const payloads: unknown[] = [];
   let failures = 0;
   for (const file of files) {
@@ -57,6 +61,7 @@ async function main() {
       console.log(`-  ${file}: no conversation in it, skipped`);
       continue;
     }
+    payload.expected = labels[payload.externalId];
     const removed = Object.entries(redactor.counts).map(([label, count]) => `${count} ${label}`).join(", ") || "nothing";
     console.log(`\n${payload.title}\n   ${payload.steps.length} steps. Stripped: ${removed}.`);
     if (skippedLines) console.log(`   ${skippedLines} unreadable lines skipped.`);

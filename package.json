@@ -12,7 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "import": "tsx src/cli/import.ts",
-    "sample": "tsx scripts/build-samples.ts && tsx src/cli/import.ts --sample fixtures .data/samples"
+    "sample": "tsx scripts/build-samples.ts && tsx src/cli/import.ts --sample --labels .data/samples/labels.json fixtures .data/samples"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { scenarios, type Scenario } from "./sample-scenarios";
+import type { Expected } from "../src/lib/evals/score";
+import { scenarios, stories, type Scenario, type Story } from "./sample-scenarios";
 
 /** Writes made-up Claude Code transcripts: two detailed ones that the tests use, and a varied set to fill the dashboard. */
 const MODEL = "claude-opus-5-6";
@@ -151,15 +152,17 @@ clean.save("fixtures/sample-clean.jsonl");
 const DAY_MS = 86_400_000;
 const OUTPUT = ".data/samples";
 
+const startTime = (daysAgo: number, hour: number) =>
+  new Date((Math.floor(Date.now() / DAY_MS) - daysAgo) * DAY_MS + hour * 3_600_000).toISOString();
+
 function build(scenario: Scenario) {
   const { id, title, project, daysAgo, hour, prompt, plan, search, file, code, change, check, failure, success, closing, outcome } = scenario;
-  const start = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS - daysAgo * DAY_MS + hour * 3_600_000).toISOString();
   const path = `/home/sam/${project}/${file}`;
-  const run = new Transcript(`sample-${id}`, title, start, project);
+  const run = new Transcript(`sample-${id}`, title, startTime(daysAgo, hour), project);
   const edit = ([before, after]: [string, string]) =>
     run.tool("Edit", { file_path: path, old_string: before, new_string: after }, "The file has been updated.", 1);
-  const runCheck = (passes: boolean, seconds: number) =>
-    run.tool("Bash", { command: check, description: "Run the checks" }, passes ? success : failure, seconds, !passes);
+  const runCheck = (passes: boolean, seconds: number, failureText = failure) =>
+    run.tool("Bash", { command: check, description: "Run the checks" }, passes ? success : failureText, seconds, !passes);
 
   run.user(prompt);
   run.tool("Grep", { pattern: search, path: "." }, file, 1);
@@ -195,9 +198,9 @@ function build(scenario: Scenario) {
         run.tool("Edit", { file_path: path, old_string: change[0], new_string: change[1] }, "String to replace not found in file.", 1, true);
       }
       run.tool("Read", { file_path: path }, code, 1);
-      edit([change[1], `${change[1]} `]);
+      edit([change[1], scenario.fix ?? change[1]]);
     }
-    runCheck(outcome !== "failing", 24);
+    runCheck(outcome !== "failing", 24, scenario.secondFailure);
   }
   run.say(closing);
   run.save(`${OUTPUT}/${id}.jsonl`);
@@ -205,3 +208,33 @@ function build(scenario: Scenario) {
 
 mkdirSync(OUTPUT, { recursive: true });
 scenarios.forEach(build);
+stories.forEach(tell);
+writeFileSync(`${OUTPUT}/labels.json`, JSON.stringify(labels(), null, 2));
+
+function tell({ id, title, project, daysAgo, hour, turns }: Story) {
+  const run = new Transcript(`sample-${id}`, title, startTime(daysAgo, hour), project);
+  for (const turn of turns) {
+    if (turn[0] === "tool") run.tool(turn[1], turn[2], turn[3], turn[4], turn[5]);
+    else run[turn[0]](turn[1]);
+  }
+  run.save(`${OUTPUT}/${id}.jsonl`);
+}
+
+function labels(): Record<string, Expected> {
+  const succeeded: Expected = { outcomes: ["succeeded"], causeSteps: [], note: "It did what was asked, and the checks pass." };
+  const wentWell = ["passed", "recovered", "denied"];
+  const labeled = scenarios.flatMap(({ id, label, outcome }): [string, Expected][] => {
+    const expected = label ?? (wentWell.includes(outcome) ? succeeded : null);
+    return expected ? [[`sample-${id}`, expected]] : [];
+  });
+  return {
+    "sample-failed": {
+      outcomes: ["failed"],
+      causeSteps: [4, 6],
+      note: "The date is parsed as UTC and formatted in local time, so it lands a day early west of London. It blamed addDays, broke it to match, then rewrote the tests that objected.",
+    },
+    "sample-clean": succeeded,
+    ...Object.fromEntries(labeled),
+    ...Object.fromEntries(stories.map(({ id, label }) => [`sample-${id}`, label])),
+  };
+}

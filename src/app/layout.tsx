@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { SiteNav } from "@/components/site-nav";
 import { isOwner } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { hasPublicEvals } from "@/lib/evals/evals";
 import { summarizeRuns } from "@/lib/overview";
 import { getRunFacts, listProjects } from "@/lib/runs";
 import { signOutAction } from "./actions";
@@ -22,7 +23,7 @@ export const viewport: Viewport = { colorScheme: "dark", themeColor: "#0c0d0f" }
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const owner = await isOwner();
   const db = await getDb();
-  const [projects, facts] = await Promise.all([listProjects(db, owner), getRunFacts(db, { owner })]);
+  const [projects, facts, showEvals] = await Promise.all([listProjects(db, owner), getRunFacts(db, { owner }), owner || hasPublicEvals(db)]);
   const { runCount, needsReview } = summarizeRuns(facts);
 
   return (
@@ -36,7 +37,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </svg>
             Black Box
           </Link>
-          <SiteNav projects={projects} total={runCount} needsReview={needsReview} />
+          <SiteNav projects={projects} total={runCount} needsReview={needsReview} showEvals={showEvals} />
           <div className="session">
             {!owner && <Link href="/login"><LogIn aria-hidden="true" />Sign in</Link>}
             {owner && process.env.OWNER_TOKEN && (

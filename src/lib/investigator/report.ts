@@ -1,9 +1,24 @@
 import { z } from "zod";
 
+export const outcomeSchema = z.enum(["succeeded", "partly_succeeded", "failed", "unclear"]);
+export type Outcome = z.infer<typeof outcomeSchema>;
+
+export const OUTCOME_LABELS: Record<Outcome, string> = {
+  succeeded: "Succeeded",
+  partly_succeeded: "Partly succeeded",
+  failed: "Failed",
+  unclear: "Unclear",
+};
+
+export function describeOutcomes(outcomes: Outcome[]): string {
+  const [first, ...rest] = outcomes.map((outcome) => OUTCOME_LABELS[outcome]);
+  return [first, ...rest.map((label) => label.toLowerCase())].join(" or ");
+}
+
 const stepIndex = z.number().int().describe("Index of a recorded step");
 
 export const reportSchema = z.object({
-  outcome: z.enum(["succeeded", "partly_succeeded", "failed", "unclear"]).describe("How the run turned out for the user"),
+  outcome: outcomeSchema.describe("How the run turned out for the user"),
   summary: z.string().describe("Two or three plain sentences: what was asked, and how it turned out"),
   rootCause: z
     .object({

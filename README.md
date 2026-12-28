@@ -11,6 +11,7 @@ It records [Claude Code](https://code.claude.com/docs) sessions today.
 - **Replays a run** step by step on a timeline of context size, tool time, and who acted. Every step has its own link.
 - **Flags likely failures** without a model: checks left failing, repeated failures, loops, API errors, interruptions, and denied tool calls.
 - **Investigates crashes** with an agent that reads the recording and reports the root cause. Each quote it cites must appear in the step it names, or the report goes back for correction.
+- **Tests the investigator** against runs with known answers, and compares models, effort levels, and prompts side by side.
 
 ## Run it
 
@@ -40,11 +41,30 @@ npm run import -- --redact "Client Name" --redact "Project Codename"
 npm run import -- --dry-run --out payload.json    # inspect exactly what would be sent
 ```
 
+## Evals
+
+An eval asks one question: does the investigator find the right cause?
+
+1. Open a run and choose **Label this run**. Record how it turned out and the step where it first went wrong. You can accept more than one answer. `npm run sample` loads 17 runs that are already labeled.
+2. Open **Evals**, pick a model, effort level, and prompt, and run it. Keep the page open while it works.
+3. Compare versions run by run.
+
+How scoring works:
+
+- A pass needs the right outcome and the right step. For a run where nothing went wrong, the right answer is no cause at all, so false alarms count against a version.
+- The automatic checks can be scored too. They're free, and they set the bar a model has to beat.
+- API outages are reported as errors, not misses, and can be retried. A run that ends without a report is a miss.
+- Another model never fills in during an eval, so every score belongs to the model it names.
+- If a recording changes after it was labeled, it sits out until you check the label again.
+
+Know the limits. The score checks the step, not the wording of the explanation. The sample runs were written for this project, so they are easier to agree on than real ones. With few runs, a small difference between versions can be luck. Label your own runs for a score you can trust.
+
 ## Privacy
 
 - Redaction covers common API keys, tokens, private keys, passwords, emails, and home folder names. It works by pattern, so it can miss things. Use `--redact` for names and terms it can't know.
 - Runs are private until the owner publishes them. Re-importing a run makes it private again.
-- Investigating a run sends its redacted steps to the Anthropic API.
+- Investigating a run, or testing the investigator on it, sends its redacted steps to the Anthropic API.
+- Eval scores are private until you publish them. Visitors then see the totals, and individual answers only for runs you have also published.
 
 ## Deploy
 
@@ -61,6 +81,7 @@ Investigations run after the response is sent and can take up to five minutes, s
 |---|---|
 | Transcript parser, redaction, pricing, failure checks | `src/lib/trace` |
 | Investigator agent, its tools, and citation checks | `src/lib/investigator` |
+| Eval scoring, labels, and the work queue | `src/lib/evals` |
 | Storage and access rules | `src/lib/runs.ts`, `src/lib/auth.ts` |
 | Importer | `src/cli/import.ts` |
 
@@ -74,7 +95,6 @@ npm test && npm run typecheck && npm run lint && npm audit
 
 ## Next
 
-- Eval suites: turn a failed run into a repeatable test and compare agent versions
-- A labeled set of failed runs, to measure how often the investigator finds the right cause
+- Publish investigator scores on labeled runs from real sessions
 - Fork a run at any step and rerun it from there
 - Live runs with approval gates and budget limits

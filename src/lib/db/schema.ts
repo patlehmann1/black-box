@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { Expected, ResultStatus } from "../evals/score";
+import type { Version } from "../evals/version";
 import type { Report } from "../investigator/report";
 import type { RunPayload, Signal, Step } from "../trace/types";
 
@@ -77,6 +79,43 @@ export const investigations = pgTable(
   ],
 );
 
+export const evalCases = pgTable("eval_cases", {
+  runId: uuid("run_id").primaryKey().references(() => runs.id, { onDelete: "cascade" }),
+  expected: jsonb().$type<Expected>().notNull(),
+  /** The recording's tape when it was labeled. A different tape now means the step numbers may have moved. */
+  tape: text().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const evalRuns = pgTable("eval_runs", {
+  id: uuid().primaryKey().defaultRandom(),
+  version: jsonb().$type<Version>().notNull(),
+  trials: integer().notNull(),
+  isPublic: boolean("is_public").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const evalResults = pgTable(
+  "eval_results",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    evalRunId: uuid("eval_run_id").notNull().references(() => evalRuns.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").notNull().references(() => runs.id, { onDelete: "cascade" }),
+    trial: integer().notNull(),
+    /** Copied from the case, so relabeling a run does not rewrite old scores. */
+    expected: jsonb().$type<Expected>().notNull(),
+    status: text().$type<ResultStatus>().notNull().default("pending"),
+    report: jsonb().$type<Report>(),
+    error: text(),
+    costUsd: doublePrecision("cost_usd"),
+    durationMs: doublePrecision("duration_ms"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+  },
+  (table) => [uniqueIndex("eval_results_trial").on(table.evalRunId, table.runId, table.trial)],
+);
+
 export type Run = typeof runs.$inferSelect;
 export type StoredStep = typeof steps.$inferSelect;
+export type EvalRun = typeof evalRuns.$inferSelect;
+export type EvalResult = typeof evalResults.$inferSelect;
 export type Investigation = typeof investigations.$inferSelect;

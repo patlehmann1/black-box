@@ -5,6 +5,10 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { isOwner, signIn, signOut } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { deleteCase, saveCase } from "@/lib/evals/cases";
+import { deleteEval, getEval, resumeEval, setEvalPublic, startEval, stopEval } from "@/lib/evals/evals";
+import { expectedSchema } from "@/lib/evals/score";
+import { evalRequestSchema } from "@/lib/evals/version";
 import { investigate } from "@/lib/investigator/agent";
 import { deleteRun, finishInvestigation, getRun, getSteps, setPublic, startInvestigation } from "@/lib/runs";
 
@@ -48,4 +52,72 @@ export async function signInAction(_previous: string | null, form: FormData): Pr
 export async function signOutAction() {
   await signOut();
   redirect("/");
+}
+
+export async function saveLabelAction(id: string, _previous: string | null, form: FormData): Promise<string | null> {
+  const { db, run } = await ownedRun(id);
+  const typed = String(form.get("causeSteps") ?? "").split(/[\s,]+/).filter(Boolean);
+  if (typed.some((step) => !/^\d+$/.test(step) || Number(step) >= run.stepCount)) {
+    return `Steps must be numbers from 0 to ${run.stepCount - 1}.`;
+  }
+  const expected = expectedSchema.safeParse({
+    outcomes: form.getAll("outcomes"),
+    causeSteps: [...new Set(typed.map(Number))].sort((a, b) => a - b),
+    note: String(form.get("note") ?? "").trim(),
+  });
+  if (!expected.success) return expected.error.issues[0].message;
+  await saveCase(db, run.id, run.tape, expected.data);
+  revalidatePath(`/runs/${run.id}`);
+  return null;
+}
+
+export async function removeLabelAction(id: string) {
+  const { db, run } = await ownedRun(id);
+  await deleteCase(db, run.id);
+  revalidatePath(`/runs/${run.id}`);
+}
+
+export async function startEvalAction(_previous: string | null, form: FormData): Promise<string | null> {
+  if (!(await isOwner())) return "Sign in as the owner first.";
+  const request = evalRequestSchema.safeParse({
+    ...Object.fromEntries(form),
+    // Browsers submit textareas with CRLF line endings, which would make the built-in prompt look edited.
+    system: String(form.get("system") ?? "").replaceAll("\r\n", "\n"),
+  });
+  if (!request.success) return request.error.issues[0].message;
+  const id = await startEval(await getDb(), request.data);
+  if (!id) return "Label at least one run first.";
+  redirect(`/evals/${id}`);
+}
+
+async function ownedEval(id: string) {
+  if (!(await isOwner())) throw new Error("Sign in as the owner first.");
+  const db = await getDb();
+  const evalRun = await getEval(db, id, true);
+  if (!evalRun) throw new Error("Eval not found.");
+  return { db, id: evalRun.id };
+}
+
+export async function stopEvalAction(evalId: string) {
+  const { db, id } = await ownedEval(evalId);
+  await stopEval(db, id);
+  revalidatePath(`/evals/${id}`);
+}
+
+export async function resumeEvalAction(evalId: string) {
+  const { db, id } = await ownedEval(evalId);
+  await resumeEval(db, id);
+  revalidatePath(`/evals/${id}`);
+}
+
+export async function setEvalPublicAction(evalId: string, isPublic: boolean) {
+  const { db, id } = await ownedEval(evalId);
+  await setEvalPublic(db, id, isPublic);
+  revalidatePath(`/evals/${id}`);
+}
+
+export async function deleteEvalAction(evalId: string) {
+  const { db, id } = await ownedEval(evalId);
+  await deleteEval(db, id);
+  redirect("/evals");
 }

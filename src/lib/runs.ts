@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, ilike, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "./db";
 import { investigations, runs, steps, type Investigation, type Run, type StoredStep } from "./db/schema";
+import { saveCase } from "./evals/cases";
 import { INVESTIGATOR_MODEL, type InvestigationResult } from "./investigator/agent";
 import type { RunFacts } from "./overview";
 import { Redactor } from "./trace/redact";
@@ -47,6 +48,7 @@ function redactAgain(payload: RunPayload): RunPayload {
   return {
     ...payload,
     title: redactor.text(payload.title),
+    expected: payload.expected && { ...payload.expected, note: redactor.text(payload.expected.note) },
     steps: payload.steps.map((step) => ({
       ...step,
       text: redactor.text(step.text),
@@ -80,6 +82,7 @@ export async function saveRun(db: Database, input: RunPayload): Promise<{ id: st
         })),
       );
     }
+    if (payload.expected) await saveCase(tx, id, summary.tape, payload.expected);
     return { id, needsReview: summary.needsReview };
   });
 }
@@ -241,6 +244,6 @@ export async function startInvestigation(db: Database, runId: string): Promise<s
 export async function finishInvestigation(db: Database, id: string, result: InvestigationResult): Promise<void> {
   await db
     .update(investigations)
-    .set({ ...result, status: result.report ? "done" : "failed", finishedAt: new Date() })
+    .set({ report: result.report, trail: result.trail, error: result.error, costUsd: result.costUsd, status: result.report ? "done" : "failed", finishedAt: new Date() })
     .where(eq(investigations.id, id));
 }

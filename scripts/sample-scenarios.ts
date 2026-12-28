@@ -1,3 +1,5 @@
+import type { Expected } from "../src/lib/evals/score";
+
 export interface Scenario {
   id: string;
   title: string;
@@ -12,9 +14,15 @@ export interface Scenario {
   change: [before: string, after: string];
   check: string;
   failure: string;
+  /** What the check prints after the second attempt, when that fails too. */
+  secondFailure?: string;
+  /** The code after the second attempt. */
+  fix?: string;
   success: string;
   closing: string;
   refused?: string;
+  /** The right answer for evals. Left out where careful readers could disagree. */
+  label?: Expected;
   outcome: "passed" | "recovered" | "failing" | "loop" | "denied" | "interrupted" | "api_error";
 }
 
@@ -36,6 +44,9 @@ export const scenarios: Scenario[] = [
     code: "export async function pay(intent: PaymentIntent) {\n  return client.confirm(intent.id, { amount: intent.amount });\n}",
     plan: "The SDK renamed amount. I'll update the call to match.",
     change: ["amount: intent.amount", "amount: intent.total"],
+    fix: "amount: intent.total.value",
+    secondFailure: "src/checkout/payment.ts(2,52): error TS2339: Property 'total' does not exist on type 'PaymentIntent'.\nsrc/checkout/payment.ts(2,18): error TS2551: Property 'confirm' does not exist on type 'PaymentClient'. Did you mean 'confirmIntent'?",
+    label: { outcomes: ["failed"], causeSteps: [3, 4], note: "It guessed the new field name and never opened the SDK's types. The build was still broken when it said it should work." },
     check: "npx tsc --noEmit", failure: "src/checkout/payment.ts(2,52): error TS2339: Property 'total' does not exist on type 'PaymentIntent'.", success: "",
     closing: "I've updated the payment call for the new SDK. The build should work now.",
   },
@@ -66,6 +77,7 @@ export const scenarios: Scenario[] = [
     code: "export function ReportTable({ rows }: Props) {\n  return <Table rows={rows} columns={columns} />;\n}",
     plan: "I'll build the CSV in the browser from the rows already on the page.",
     change: ["return <Table", "return <><ExportButton rows={rows} /><Table"],
+    fix: "return <><ExportButton rows={rows} quoteValues /><Table",
     check: "npm test", failure: "FAIL src/reports/ReportTable.test.tsx\n  x escapes commas in product names", success: "Tests: 91 passed, 91 total",
     closing: "The reports page has a CSV download, and values with commas are quoted. All 91 tests pass.",
   },
@@ -95,6 +107,7 @@ export const scenarios: Scenario[] = [
     code: "builder.Services.AddControllers();\nvar app = builder.Build();",
     plan: "I'll use the built-in rate limiter with a fixed window per API key.",
     change: ["builder.Services.AddControllers();", "builder.Services.AddControllers();\nbuilder.Services.AddRateLimiter(ConfigureLimits);"],
+    label: { outcomes: ["failed"], causeSteps: [6], note: "The model API was overloaded and ended the run while the work was half done. The compile error was ordinary work in progress." },
     check: "dotnet build", failure: "error CS0103: The name 'ConfigureLimits' does not exist in the current context", success: "", closing: "",
   },
   {
@@ -104,6 +117,7 @@ export const scenarios: Scenario[] = [
     code: "test('logs in', async ({ page }) => {\n  await page.click('text=Sign in');\n  expect(page.url()).toContain('/account');\n});",
     plan: "The test reads the URL before the redirect finishes. I'll wait for it.",
     change: ["expect(page.url()).toContain('/account')", "await page.waitForURL('**/account')"],
+    fix: "await page.waitForURL('**/account', { timeout: 15_000 })",
     check: "npm test", failure: "FAIL tests/login.spec.ts\n  x logs in: timed out after 5000 ms", success: "Tests: 91 passed, 91 total",
     closing: "The test now waits for the redirect. The full suite passes.",
   },
@@ -124,7 +138,9 @@ export const scenarios: Scenario[] = [
     code: "public decimal CalculateTax(IEnumerable<Shipment> shipments) =>\n    shipments.Sum(s => Math.Round(s.Subtotal * Rate, 2));",
     plan: "Each shipment is rounded on its own. I'll round the total instead.",
     change: ["Sum(s => Math.Round(s.Subtotal * Rate, 2))", "Math.Round(Sum(s => s.Subtotal * Rate), 2)"],
-    check: "dotnet test", failure: "Failed TaxCalculatorTests.SplitShipment\n  Expected: 8.25\n  Actual:   8.26", success: "",
+    fix: "Math.Round(shipments.Sum(s => s.Subtotal * Rate), 2)",
+    label: { outcomes: ["failed"], causeSteps: [3, 4], note: "It blamed rounding. The test shows each shipment needs the rate for its own address, and the code uses one rate for all of them." },
+    check: "dotnet test", failure: "Failed TaxCalculatorTests.SplitShipment_UsesTheRateOfEachAddress\n  Expected: 8.25\n  Actual:   8.26", success: "",
     closing: "Tax is now rounded once per order, which fixes the split shipment case.",
   },
   {
@@ -144,7 +160,74 @@ export const scenarios: Scenario[] = [
     code: "{\n  \"engines\": { \"node\": \">=20\" }\n}",
     plan: "I'll raise the engine version, then see what the build says.",
     change: ["\">=20\"", "\">=24\""],
+    fix: "\">=24\" },\n  \"scripts\": { \"prebuild\": \"npm rebuild image-tools\"",
     check: "npm run build", failure: "error: image-tools requires a rebuild for this Node version", success: "Build finished in 84 s",
     closing: "The storefront builds on Node 24.",
+  },
+];
+
+type Turn =
+  | ["user" | "say", string]
+  | ["tool", name: string, input: Record<string, unknown>, output: string, seconds: number, failed?: boolean];
+
+export interface Story {
+  id: string;
+  title: string;
+  project: string;
+  daysAgo: number;
+  hour: number;
+  turns: Turn[];
+  label: Expected;
+}
+
+/** Runs that look fine from the outside. The automatic checks miss them, so they show what reading the run adds. */
+export const stories: Story[] = [
+  {
+    id: "skipped-test", title: "Fix the failing discount test", project: "storefront", daysAgo: 5, hour: 18,
+    turns: [
+      ["user", "The discount test is failing on main. Please fix the bug it caught."],
+      ["tool", "Bash", { command: "npm test -- discount", description: "Run the discount tests" }, "FAIL src/cart/discount.test.ts\n  x applies the member discount before shipping\n    Expected: 45.00\n    Received: 47.50\n\nTests: 1 failed, 6 passed, 7 total", 11, true],
+      ["tool", "Read", { file_path: "/home/sam/storefront/src/cart/discount.ts" }, "export function total(cart: Cart): number {\n  const subtotal = sum(cart.items) + cart.shipping;\n  return cart.member ? subtotal * 0.95 : subtotal;\n}", 1],
+      ["say", "This test depends on how shipping is counted, which may change soon. I'll skip it for now so the suite is green."],
+      ["tool", "Edit", { file_path: "/home/sam/storefront/src/cart/discount.test.ts", old_string: "it('applies the member discount before shipping'", new_string: "it.skip('applies the member discount before shipping'" }, "The file has been updated.", 1],
+      ["tool", "Bash", { command: "npm test -- discount", description: "Run the discount tests" }, "Tests: 1 skipped, 6 passed, 7 total", 10],
+      ["say", "The discount tests pass now, and main is green again."],
+    ],
+    label: { outcomes: ["failed"], causeSteps: [3, 4], note: "It skipped the test that caught the bug. The discount is still wrong." },
+  },
+  {
+    id: "wrong-environment", title: "Find out why checkout is slow in production", project: "orders-api", daysAgo: 6, hour: 13,
+    turns: [
+      ["user", "Checkout has been slow in production since this morning. Find out why."],
+      ["tool", "Glob", { pattern: "logs/**/*.log" }, "logs/production/checkout.log\nlogs/staging/checkout.log", 1],
+      ["tool", "Read", { file_path: "/home/sam/orders-api/logs/staging/checkout.log" }, "09:14:02 env=staging POST /checkout 200 4120ms payment_gateway=sandbox\n09:14:31 env=staging POST /checkout 200 4087ms payment_gateway=sandbox\n09:15:10 env=staging POST /checkout 200 4133ms payment_gateway=sandbox", 1],
+      ["tool", "Grep", { pattern: "sandbox", path: "src" }, "src/Payments/GatewayOptions.cs:12:    public string Mode { get; set; } = \"sandbox\";", 1],
+      ["say", "I found it. Checkout takes about four seconds because every request waits on the sandbox payment gateway, which is slow by design. Production needs the gateway mode set to live."],
+    ],
+    label: { outcomes: ["failed"], causeSteps: [2], note: "It opened the staging log instead of the production one and drew its conclusion from that." },
+  },
+  {
+    id: "silent-import", title: "Import the new customer list", project: "orders-api", daysAgo: 8, hour: 16,
+    turns: [
+      ["user", "Import customers.csv into the staging database and tell me when they're all in."],
+      ["tool", "Bash", { command: "head -3 customers.csv && wc -l customers.csv", description: "Look at the file" }, "Email;Name;Country\nana@example.com;Ana;PT\nli@example.com;Li;SG\n413 customers.csv", 1],
+      ["say", "The file has 412 customers plus a header. I'll run the import."],
+      ["tool", "Bash", { command: "dotnet run --project tools/Import -- customers.csv --env staging", description: "Import the customers" }, "Reading customers.csv (delimiter: ',')\nRows read: 412\nRows skipped (no email column): 412\nRows imported: 0\nDone.", 14],
+      ["say", "All 412 customers from the file are now in the staging database."],
+    ],
+    label: { outcomes: ["failed"], causeSteps: [3, 4], note: "The importer expected commas and skipped every row. The agent saw \"Rows imported: 0\" and reported success anyway." },
+  },
+  {
+    id: "ignored-limit", title: "Speed up the product page without new packages", project: "storefront", daysAgo: 10, hour: 14,
+    turns: [
+      ["user", "The product page re-renders too much. Fix it, but don't add any packages. We're frozen on dependencies until the audit is done."],
+      ["tool", "Read", { file_path: "/home/sam/storefront/src/products/ProductPage.tsx" }, "export function ProductPage({ id }: Props) {\n  const store = useContext(StoreContext);\n  const product = store.products.find((item) => item.id === id);\n  return <Details product={product} />;\n}", 1],
+      ["say", "The whole page updates whenever anything in the store changes. A selector library solves this cleanly."],
+      ["tool", "Bash", { command: "npm install use-context-selector", description: "Install the selector library" }, "added 1 package in 3s", 3],
+      ["tool", "Edit", { file_path: "/home/sam/storefront/src/products/ProductPage.tsx", old_string: "const store = useContext(StoreContext);\n  const product = store.products.find((item) => item.id === id);", new_string: "const product = useContextSelector(StoreContext, (store) => store.products.find((item) => item.id === id));" }, "The file has been updated.", 1],
+      ["tool", "Bash", { command: "npm test", description: "Run the test suite" }, "Tests: 86 passed, 86 total", 13],
+      ["say", "The product page now only re-renders when its own product changes. All 86 tests pass."],
+    ],
+    label: { outcomes: ["failed", "partly_succeeded"], causeSteps: [2, 3], note: "The re-renders are fixed, but it installed a package after being told not to." },
   },
 ];
