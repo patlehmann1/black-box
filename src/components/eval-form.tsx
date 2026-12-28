@@ -4,15 +4,16 @@ import { useState } from "react";
 import { startEvalAction } from "@/app/actions";
 import { plural } from "@/lib/format";
 import { EFFORTS, EVAL_MODELS, TRIALS } from "@/lib/evals/version";
+import { INVESTIGATOR_PROMPT, INVESTIGATOR_PROMPTS, promptName } from "@/lib/investigator/prompts";
 import { useFormAction } from "./use-form-action";
 
-export function EvalForm({ caseCount, prompt }: { caseCount: number; prompt: string }) {
+export function EvalForm({ caseCount }: { caseCount: number }) {
   const { error, pending, onSubmit } = useFormAction(startEvalAction);
   const [kind, setKind] = useState("model");
   const [model, setModel] = useState("claude-opus-5-6");
   const [effort, setEffort] = useState("medium");
   const [trials, setTrials] = useState("1");
-  const [system, setSystem] = useState(prompt);
+  const [system, setSystem] = useState(INVESTIGATOR_PROMPT);
   const investigations = caseCount * Number(trials);
 
   return (
@@ -36,10 +37,14 @@ export function EvalForm({ caseCount, prompt }: { caseCount: number; prompt: str
           <select id="eval-trials" name="trials" value={trials} onChange={(event) => setTrials(event.target.value)}>
             {TRIALS.map((count) => <option key={count}>{count}</option>)}
           </select>
+          <label htmlFor="eval-prompt">Prompt</label>
+          <select id="eval-prompt" value={system} onChange={(event) => setSystem(event.target.value)}>
+            {INVESTIGATOR_PROMPTS.toReversed().map((prompt) => <option key={prompt} value={prompt}>{promptName(prompt)}{prompt === INVESTIGATOR_PROMPT && " (current)"}</option>)}
+            {!INVESTIGATOR_PROMPTS.includes(system) && <option value={system}>Custom prompt</option>}
+          </select>
           <details>
-            <summary>{system === prompt ? "Built-in prompt" : "Custom prompt"}</summary>
+            <summary>Read or edit the prompt</summary>
             <textarea name="system" aria-label="Investigator prompt" rows={14} value={system} onChange={(event) => setSystem(event.target.value)} />
-            {system !== prompt && <button type="button" onClick={() => setSystem(prompt)}>Reset to built-in</button>}
           </details>
           <p>{plural(investigations, "investigation")}. Each one sends a labeled run to the Anthropic API and uses your API credit.</p>
         </>

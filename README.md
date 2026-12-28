@@ -62,6 +62,8 @@ An eval asks one question: does the investigator find the right cause?
 2. Open **Evals**, pick a model, effort level, and prompt, and run it. Keep the page open while it works.
 3. Compare versions run by run.
 
+The built-in prompts are numbered, and old ones stay in the list, so you can always test a new prompt against the last one on the same recordings.
+
 How scoring works:
 
 - A pass needs the right outcome and the right step. For a run where nothing went wrong, the right answer is no cause at all, so false alarms count against a version.
@@ -71,6 +73,8 @@ How scoring works:
 - If a recording changes after it was labeled, it sits out until you check the label again.
 
 Know the limits. The score checks the step, not the wording of the explanation. The sample runs were written for this project, so they are easier to agree on than real ones. With few runs, a small difference between versions can be luck. Label your own runs for a score you can trust.
+
+The sample set was corrected once, after the first scored eval. Prompt 1 passed 11 of the original 17 and found all 8 causes. Checking its misses showed that most came from sample runs that didn't prove their own success, and one label was wrong. Those runs were rewritten, and Prompt 2 added a rule for missing evidence. Scores from before and after that change can't be compared, and the later ones come from a set that was fixed with the answers in view.
 
 ## Privacy
 

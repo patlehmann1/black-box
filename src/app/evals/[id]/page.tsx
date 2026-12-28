@@ -77,12 +77,16 @@ export default async function EvalPage({ params, searchParams }: Props) {
         <div><dt>Cost</dt><dd><strong>{score.costUsd === null ? "Unknown" : formatCost(score.costUsd)}</strong></dd></div>
       </dl>
 
+      {evalRun.reimported > 0 && (
+        <p className="trouble">{plural(evalRun.reimported, "recording")} {evalRun.reimported === 1 ? "was" : "were"} imported again after this eval started. If they changed, these answers may not match the steps you see now, and comparing with a newer eval isn&apos;t fair.</p>
+      )}
+
       {others.length > 0 && (
         <section className="panel compare">
           <form>
             <label htmlFor="vs">Compare with</label>
             <select key={other?.id} id="vs" name="vs" defaultValue={other?.id ?? others[0].id}>
-              {others.map((item) => <option key={item.id} value={item.id}>{versionLabel(item.version)}, {formatDate(item.createdAt)}</option>)}
+              {others.map((item) => <option key={item.id} value={item.id}>{versionLabel(item.version)}, {versionDetail(item.version)}, {formatDate(item.createdAt)}</option>)}
             </select>
             <button>Compare</button>
           </form>

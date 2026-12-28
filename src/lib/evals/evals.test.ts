@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openEmbedded, type Database } from "../db";
 import { evalRuns, runs } from "../db/schema";
-import { INVESTIGATOR_PROMPT, type InvestigationResult } from "../investigator/agent";
+import type { InvestigationResult } from "../investigator/agent";
+import { INVESTIGATOR_PROMPT, INVESTIGATOR_PROMPTS } from "../investigator/prompts";
 import type { Report } from "../investigator/report";
 import { saveRun, setPublic } from "../runs";
 import { parseClaudeCode } from "../trace/claude-code";
@@ -11,7 +12,7 @@ import { runPayloadSchema } from "../trace/types";
 import { getCase, withStaleness } from "./cases";
 import { claimResults, getEval, listEvals, promptId, resumeEval, runResult, setEvalPublic, startEval, stopEval } from "./evals";
 import { alwaysSucceeded, grade, scoreboard, type Expected, type ScoredResult } from "./score";
-import type { EvalRequest } from "./version";
+import { versionDetail, type EvalRequest } from "./version";
 
 const report = (outcome: Report["outcome"], step: number | null): Report => ({
   outcome,
@@ -135,6 +136,17 @@ describe("stored evals", () => {
     const seen = (await getEval(db, id, false))!;
     expect(seen.results).toHaveLength(2);
     expect(seen.visible.map(({ runId }) => runId)).toEqual([failedRun]);
+  });
+
+  it("names built-in and custom prompts, and notices recordings imported since", async () => {
+    const detail = async (system: string) => versionDetail((await getEval(db, (await startEval(db, { ...model, system }))!, true))!.version);
+    expect(await detail(INVESTIGATOR_PROMPTS[0])).toMatch(/^Prompt 1 \(/);
+    expect(await detail(INVESTIGATOR_PROMPT)).toMatch(/^Prompt 2 \(/);
+    expect(await detail("Something else.")).toMatch(/^Custom prompt \(/);
+    const id = (await startEval(db, { kind: "rules" }))!;
+    expect((await getEval(db, id, true))!.reimported).toBe(0);
+    await saveRun(db, load("sample-failed", crashed));
+    expect((await getEval(db, id, true))!.reimported).toBe(1);
   });
 
   it("gives each prompt its own id", () => {

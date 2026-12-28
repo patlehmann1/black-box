@@ -10,7 +10,6 @@ import { EVAL_LIST_LIMIT, listEvals, type EvalWithResults } from "@/lib/evals/ev
 import { alwaysSucceeded, grade, scoreboard, type Expected } from "@/lib/evals/score";
 import { versionDetail, versionLabel } from "@/lib/evals/version";
 import { formatCost, formatDate, formatDuration, plural } from "@/lib/format";
-import { INVESTIGATOR_PROMPT } from "@/lib/investigator/agent";
 import { describeOutcomes } from "@/lib/investigator/report";
 
 const COLUMNS = 6;
@@ -75,7 +74,7 @@ export default async function EvalsPage() {
           <section className="panel">
             <h2>Test a version</h2>
             <p>{plural(ready.length, "labeled run")} ready{cases.length > ready.length && `, ${cases.length - ready.length} to relabel`}</p>
-            <EvalForm caseCount={ready.length} prompt={INVESTIGATOR_PROMPT} />
+            <EvalForm caseCount={ready.length} />
           </section>
         )}
       </div>
@@ -89,7 +88,7 @@ export default async function EvalsPage() {
                 <tr>
                   <th scope="col">Labeled run</th>
                   {columns.map((evalRun) => (
-                    <th key={evalRun.id} scope="col"><Link href={`/evals/${evalRun.id}`}>{versionLabel(evalRun.version)}</Link></th>
+                    <th key={evalRun.id} scope="col"><Link href={`/evals/${evalRun.id}`}>{versionLabel(evalRun.version)}</Link><p>{versionDetail(evalRun.version)}</p></th>
                   ))}
                 </tr>
               </thead>

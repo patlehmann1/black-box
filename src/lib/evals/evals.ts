@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Database } from "../db";
 import { evalResults, evalRuns, runs, type EvalResult, type Run, type StoredStep } from "../db/schema";
-import { investigate, INVESTIGATOR_PROMPT, type InvestigationResult } from "../investigator/agent";
+import { investigate, type InvestigationResult } from "../investigator/agent";
 import type { Report } from "../investigator/report";
 import { createTools } from "../investigator/tools";
 import { getSteps } from "../runs";
@@ -46,7 +46,6 @@ export async function startEval(db: Database, request: EvalRequest): Promise<str
           model: request.model,
           effort: request.effort,
           system: request.system,
-          customPrompt: request.system !== INVESTIGATOR_PROMPT,
           promptId: promptId(request.system),
         };
   const trials = request.kind === "rules" ? 1 : request.trials;
@@ -154,7 +153,7 @@ export async function listEvals(db: Database, owner: boolean, id?: string) {
     .limit(EVAL_LIST_LIMIT);
   if (!found.length) return [];
   const rows = await db
-    .select({ result: evalResults, title: runs.title, runIsPublic: runs.isPublic })
+    .select({ result: evalResults, title: runs.title, runIsPublic: runs.isPublic, importedAt: runs.importedAt })
     .from(evalResults)
     .innerJoin(runs, eq(runs.id, evalResults.runId))
     .where(inArray(evalResults.evalRunId, found.map((evalRun) => evalRun.id)))
@@ -164,6 +163,7 @@ export async function listEvals(db: Database, owner: boolean, id?: string) {
     return {
       ...evalRun,
       results: results.map(({ result }) => result),
+      reimported: new Set(results.filter(({ importedAt }) => importedAt > evalRun.createdAt).map(({ result }) => result.runId)).size,
       visible: results.filter(({ runIsPublic }) => owner || runIsPublic).map(({ result, title }) => ({ ...result, title })),
     };
   });

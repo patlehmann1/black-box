@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { promptName } from "../investigator/prompts";
 
 /** What was tested: the checks that need no model, or the investigator with a given model, effort, and prompt. */
 export type Version =
   | { kind: "rules" }
-  | { kind: "model"; model: string; effort: Effort; system: string; customPrompt: boolean; promptId: string };
+  | { kind: "model"; model: string; effort: Effort; system: string; promptId: string };
 
 export const EVAL_MODELS = {
   "claude-opus-5-6": "Opus 5.6",
@@ -37,5 +38,5 @@ export function versionLabel(version: Version): string {
 
 export function versionDetail(version: Version): string {
   if (version.kind === "rules") return "Baseline, no model";
-  return `${version.customPrompt ? "Custom prompt" : "Built-in prompt"} ${version.promptId}`;
+  return `${promptName(version.system)} (${version.promptId})`;
 }

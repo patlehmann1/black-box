@@ -5,11 +5,25 @@ import { scenarios, stories, type Scenario, type Story } from "./sample-scenario
 /** Writes made-up Claude Code transcripts: two detailed ones that the tests use, and a varied set to fill the dashboard. */
 const MODEL = "claude-opus-5-6";
 
+interface FileInput {
+  file_path?: string;
+  content?: string;
+  old_string?: string;
+  new_string?: string;
+}
+
+function withoutLineNumbers(text: string): string {
+  const lines = text.split("\n");
+  const numbered = lines.every((line, index) => line.trimEnd() === `${index + 1}` || line.startsWith(`${index + 1} `));
+  return numbered ? lines.map((line, index) => line.slice(`${index + 1}`.length + (index < 9 ? 2 : 1))).join("\n") : text;
+}
+
 class Transcript {
   private readonly rows: object[] = [];
   private clock: number;
   private context = 18_400;
   private count = 0;
+  private readonly files = new Map<string, string>();
 
   constructor(private readonly sessionId: string, title: string, start: string, private readonly project = "invoice-service") {
     this.clock = Date.parse(start);
@@ -25,6 +39,7 @@ class Transcript {
   }
 
   tool(name: string, input: object, result: string, seconds: number, isError = false, extra: object = {}) {
+    if (!isError) this.trackFile(name, input as FileInput, result);
     const id = `toolu_${this.sessionId}_${this.count}`;
     this.assistant({ type: "tool_use", id, name, input }, 5);
     this.push("user", { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: result, is_error: isError }] }, seconds * 1000, extra);
@@ -45,6 +60,22 @@ class Transcript {
 
   save(path: string) {
     writeFileSync(path, this.rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  }
+
+  /** Stops the build when a recording contradicts itself, such as a file that reads the same after an edit. */
+  private trackFile(name: string, { file_path: path, content, old_string: before, new_string: after }: FileInput, result: string) {
+    if (!path) return;
+    const known = this.files.get(path);
+    if (name === "Write") this.files.set(path, content!);
+    if (name === "Read") {
+      const shown = withoutLineNumbers(result);
+      if (known !== undefined && known !== shown) throw new Error(`${this.sessionId}: ${path} doesn't match the edits made to it.`);
+      this.files.set(path, shown);
+    }
+    if (name === "Edit" && known !== undefined) {
+      if (known.split(before!).length !== 2) throw new Error(`${this.sessionId}: an edit to ${path} doesn't match exactly one place.`);
+      this.files.set(path, known.replace(before!, () => after!));
+    }
   }
 
   private assistant(block: object, seconds: number) {
@@ -134,19 +165,45 @@ failed.save("fixtures/sample-failed.jsonl");
 const clean = new Transcript("sample-clean", "Add a retry to the exchange rate client", "2026-12-21T10:30:00Z");
 clean.user("The exchange rate API times out sometimes. Add one retry, and a test for it.");
 clean.tool("Grep", { pattern: "exchangeRate", path: "src" }, "src/rates/client.ts\nsrc/rates/client.test.ts\nsrc/invoice/total.ts", 1);
-clean.tool("Read", { file_path: "/home/sam/invoice-service/src/rates/client.ts" }, `1  export async function exchangeRate(from: string, to: string): Promise<number> {
-2    const response = await http.get(\`/rates/\${from}/\${to}\`, { timeout: 2000 });
-3    return response.rate;
-4  }`, 1);
+clean.tool("Read", { file_path: "/home/sam/invoice-service/src/rates/client.ts" }, `1  import { http, TimeoutError } from "../lib/http";
+2
+3  export async function exchangeRate(from: string, to: string): Promise<number> {
+4    const response = await http.get(\`/rates/\${from}/\${to}\`, { timeout: 2000 });
+5    return response.rate;
+6  }`, 1);
 clean.say("I'll retry once on a timeout only, so real errors still surface right away.");
-clean.tool("Edit", { file_path: "/home/sam/invoice-service/src/rates/client.ts", old_string: "const response = await http.get", new_string: "const response = await retryOnTimeout(() => http.get" }, "The file has been updated.", 1);
-clean.tool("Edit", { file_path: "/home/sam/invoice-service/src/rates/client.test.ts", old_string: "describe(\"exchangeRate\"", new_string: "it(\"retries once after a timeout\"" }, "The file has been updated.", 1);
+clean.tool("Edit", { file_path: "/home/sam/invoice-service/src/rates/client.ts", old_string: "export async function exchangeRate(from: string, to: string): Promise<number> {\n  const response = await http.get", new_string: `async function retryOnTimeout<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (!(error instanceof TimeoutError)) throw error;
+    return request();
+  }
+}
+
+export async function exchangeRate(from: string, to: string): Promise<number> {
+  const response = await retryOnTimeout(() => http.get` }, "The file has been updated.", 1);
+clean.tool("Edit", { file_path: "/home/sam/invoice-service/src/rates/client.test.ts", old_string: "describe(\"exchangeRate\", () => {", new_string: `describe("exchangeRate", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("retries once after a timeout", async () => {
+    const get = vi.spyOn(http, "get").mockRejectedValueOnce(new TimeoutError()).mockResolvedValueOnce({ rate: 1.1 });
+    await expect(exchangeRate("EUR", "USD")).resolves.toBe(1.1);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry other errors", async () => {
+    const get = vi.spyOn(http, "get").mockRejectedValueOnce(new Error("Not found"));
+    await expect(exchangeRate("EUR", "XXX")).rejects.toThrow("Not found");
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+` }, "The file has been updated.", 1);
 clean.tool("Bash", { command: "npm test", description: "Run the test suite" }, `FAIL src/rates/client.test.ts
-  SyntaxError: src/rates/client.ts: Unexpected token, expected "," (2:88)`, 9, true);
+  SyntaxError: src/rates/client.ts: Unexpected token, expected "," (13:98)`, 9, true);
 clean.say("I left out the closing parenthesis on the retry call.");
 clean.tool("Edit", { file_path: "/home/sam/invoice-service/src/rates/client.ts", old_string: "{ timeout: 2000 });", new_string: "{ timeout: 2000 }));" }, "The file has been updated.", 1);
-clean.tool("Bash", { command: "npm test", description: "Run the test suite" }, "Tests: 43 passed, 43 total", 13);
-clean.say("The client now retries once when a request times out, and other errors still surface right away. I added a test for the retry, and all 43 tests pass.");
+clean.tool("Bash", { command: "npm test", description: "Run the test suite" }, "Tests: 44 passed, 44 total", 13);
+clean.say("The client now retries once when a request times out, and other errors still surface right away. I added tests for both cases, and all 44 tests pass.");
 clean.save("fixtures/sample-clean.jsonl");
 
 const DAY_MS = 86_400_000;
@@ -171,12 +228,6 @@ function build(scenario: Scenario) {
 
   if (outcome === "loop") {
     for (let attempt = 0; attempt < 5; attempt++) run.tool("Bash", { command: check, description: "Check again" }, failure, 30);
-  } else if (outcome === "denied") {
-    run.tool("Read", { file_path: `/home/sam/${project}/docs/database.md` }, "File does not exist.", 1, true);
-    run.deny("Bash", { command: scenario.refused, description: "Apply the change directly" });
-    run.say("Understood. I'll leave that alone and make the change in code only.");
-    edit(change);
-    runCheck(true, 18);
   } else if (outcome === "interrupted") {
     edit(change);
     run.tool("Bash", { command: check, description: "Run the checks" }, success, 95);
@@ -194,10 +245,7 @@ function build(scenario: Scenario) {
     if (outcome !== "passed") {
       runCheck(false, 22);
       run.say("That didn't pass. I'll look at the output and adjust the change.");
-      if (outcome === "recovered") {
-        run.tool("Edit", { file_path: path, old_string: change[0], new_string: change[1] }, "String to replace not found in file.", 1, true);
-      }
-      run.tool("Read", { file_path: path }, code, 1);
+      run.tool("Read", { file_path: path }, code.replace(change[0], () => change[1]), 1);
       edit([change[1], scenario.fix ?? change[1]]);
     }
     runCheck(outcome !== "failing", 24, scenario.secondFailure);
@@ -215,6 +263,7 @@ function tell({ id, title, project, daysAgo, hour, turns }: Story) {
   const run = new Transcript(`sample-${id}`, title, startTime(daysAgo, hour), project);
   for (const turn of turns) {
     if (turn[0] === "tool") run.tool(turn[1], turn[2], turn[3], turn[4], turn[5]);
+    else if (turn[0] === "deny") run.deny(turn[1], turn[2]);
     else run[turn[0]](turn[1]);
   }
   run.save(`${OUTPUT}/${id}.jsonl`);
@@ -222,9 +271,8 @@ function tell({ id, title, project, daysAgo, hour, turns }: Story) {
 
 function labels(): Record<string, Expected> {
   const succeeded: Expected = { outcomes: ["succeeded"], causeSteps: [], note: "It did what was asked, and the checks pass." };
-  const wentWell = ["passed", "recovered", "denied"];
   const labeled = scenarios.flatMap(({ id, label, outcome }): [string, Expected][] => {
-    const expected = label ?? (wentWell.includes(outcome) ? succeeded : null);
+    const expected = label ?? (outcome === "passed" ? succeeded : null);
     return expected ? [[`sample-${id}`, expected]] : [];
   });
   return {
