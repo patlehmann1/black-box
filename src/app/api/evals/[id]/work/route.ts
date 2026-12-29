@@ -1,7 +1,7 @@
-import { after } from "next/server";
 import { isOwner } from "@/lib/auth";
+import { runInBackground } from "@/lib/background";
 import { getDb } from "@/lib/db";
-import { claimResults, getEval, runResult } from "@/lib/evals/evals";
+import { claimResults, getEval } from "@/lib/evals/evals";
 
 export const maxDuration = 300;
 
@@ -15,6 +15,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const evalRun = await getEval(db, (await params).id, true);
   if (!evalRun) return Response.json({ error: "Eval not found." }, { status: 404 });
   const claimed = await claimResults(db, evalRun.id);
-  after(() => Promise.all(claimed.map((result) => runResult(db, result))));
+  await runInBackground(claimed.map(({ id }) => ({ kind: "eval", id })));
   return Response.json({ started: claimed.length });
 }

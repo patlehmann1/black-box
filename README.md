@@ -94,6 +94,18 @@ The sample set was corrected once, after the first scored eval. Prompt 1 passed 
 
 Investigations run after the response is sent and can take up to five minutes, so the host must allow that. Some hosts also cap request size, which limits how long an imported session can be.
 
+### On Cloudflare
+
+Cloudflare builds use [vinext](https://github.com/cloudflare/vinext) and need the Workers Paid plan. Pages take more processing time than the free plan allows.
+
+1. Create a Postgres database, for example on Neon, and run `npm run db:migrate` against it.
+2. In the Cloudflare dashboard, create a Hyperdrive configuration for that database with caching turned off. Cached queries would show runs as public after you make them private.
+3. Put the configuration's ID in `cloudflare.config.ts`.
+4. Put `OWNER_TOKEN` and `ANTHROPIC_API_KEY` in `.env.deploy`, which Git ignores.
+5. Run `npx cf auth login`, then `npm run build:vinext` and `npx cf deploy --secrets-file .env.deploy`.
+
+Each investigation, eval result, and fork runs in its own [Workflow](https://developers.cloudflare.com/workflows/), because Workers cancel anything still running 30 seconds after a response.
+
 ## How it fits together
 
 | Part | Where |
@@ -104,6 +116,7 @@ Investigations run after the response is sent and can take up to five minutes, s
 | Eval scoring, labels, and the work queue | `src/lib/evals` |
 | Storage and access rules | `src/lib/runs.ts`, `src/lib/auth.ts` |
 | Importer | `src/cli/import.ts` |
+| Background work, and its Cloudflare version | `src/lib/jobs.ts`, `worker` |
 
 Costs are estimates at Anthropic's API list prices, not what a subscription charges. Update the rates in `src/lib/trace/pricing.ts` when they change.
 
@@ -117,3 +130,7 @@ npm test && npm run typecheck && npm run lint && npm audit
 
 - Publish investigator scores on labeled runs from real sessions
 - Live runs with approval gates and budget limits
+
+## License
+
+[MIT](LICENSE)

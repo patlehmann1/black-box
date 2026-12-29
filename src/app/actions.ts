@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { isOwner, signIn, signOut } from "@/lib/auth";
+import { runInBackground } from "@/lib/background";
 import { getDb } from "@/lib/db";
 import { deleteCase, saveCase } from "@/lib/evals/cases";
 import { deleteEval, getEval, resumeEval, setEvalPublic, startEval, stopEval } from "@/lib/evals/evals";
@@ -11,8 +11,7 @@ import { expectedSchema } from "@/lib/evals/score";
 import { evalRequestSchema } from "@/lib/evals/version";
 import { answerCall, createFork, deleteFork, getFork, resumeFork, setForkPublic, stopFork } from "@/lib/forks/forks";
 import { answerSchema, forkRequestSchema } from "@/lib/forks/types";
-import { investigate } from "@/lib/investigator/agent";
-import { deleteRun, finishInvestigation, getRun, getSteps, setPublic, startInvestigation } from "@/lib/runs";
+import { deleteRun, getRun, setPublic, startInvestigation } from "@/lib/runs";
 
 /** Browsers submit textareas with CRLF line endings, which would make unchanged text look edited. */
 const textField = (form: FormData, name: string) => String(form.get(name) ?? "").replaceAll("\r\n", "\n");
@@ -28,12 +27,7 @@ async function ownedRun(id: string) {
 export async function investigateAction(id: string) {
   const { db, run } = await ownedRun(id);
   const investigationId = await startInvestigation(db, run.id);
-  if (investigationId) {
-    after(async () => {
-      const result = await investigate(run, await getSteps(db, run.id));
-      await finishInvestigation(db, investigationId, result);
-    });
-  }
+  if (investigationId) await runInBackground([{ kind: "investigation", id: investigationId, runId: run.id }]);
   revalidatePath(`/runs/${run.id}`);
 }
 

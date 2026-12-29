@@ -1,9 +1,7 @@
-import { after } from "next/server";
 import { isOwner } from "@/lib/auth";
+import { runInBackground } from "@/lib/background";
 import { getDb } from "@/lib/db";
 import { claimFork } from "@/lib/forks/forks";
-import { advanceFork } from "@/lib/forks/rerun";
-import { getRun } from "@/lib/runs";
 
 export const maxDuration = 300;
 
@@ -17,7 +15,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!/^[0-9a-f-]{36}$/i.test(id)) return Response.json({ error: "Fork not found." }, { status: 404 });
   const db = await getDb();
   const fork = await claimFork(db, id);
-  const run = fork && (await getRun(db, fork.runId, true));
-  if (run) after(() => advanceFork(db, run, fork));
-  return Response.json({ started: Boolean(run) });
+  if (fork) await runInBackground([{ kind: "fork", id: fork.id }]);
+  return Response.json({ started: Boolean(fork) });
 }

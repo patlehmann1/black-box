@@ -3,6 +3,7 @@ import "@fontsource/b612-mono/latin-400.css";
 import "./globals.css";
 import { LogIn, LogOut } from "lucide-react";
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SiteNav } from "@/components/site-nav";
@@ -13,10 +14,25 @@ import { summarizeRuns } from "@/lib/overview";
 import { getRunFacts, listProjects } from "@/lib/runs";
 import { signOutAction } from "./actions";
 
-export const metadata: Metadata = {
-  title: { default: "Black Box", template: "%s | Black Box" },
-  description: "A flight recorder for AI agents. Replay a run, find the step where it went wrong, and see the evidence.",
-};
+const DESCRIPTION = "A flight recorder for AI agents. Replay a run, find the step where it went wrong, and see the evidence.";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const requested = await headers();
+  return {
+    // Link previews need absolute image addresses, and the host is only known from the request.
+    metadataBase: new URL(`${requested.get("x-forwarded-proto") ?? "https"}://${requested.get("host")}`),
+    title: { default: "Black Box", template: "%s | Black Box" },
+    description: DESCRIPTION,
+    openGraph: {
+      type: "website",
+      siteName: "Black Box",
+      title: "Black Box: see where an AI agent went wrong",
+      description: DESCRIPTION,
+      images: [{ url: "/link-preview.png", width: 1200, height: 630, alt: "A replay of an AI agent's run, with the failed steps in orange" }],
+    },
+    twitter: { card: "summary_large_image" },
+  };
+}
 
 export const viewport: Viewport = { colorScheme: "dark", themeColor: "#0c0d0f" };
 

@@ -52,6 +52,7 @@ export default async function OverviewPage({ searchParams }: Props) {
 
   return (
     <>
+      {!owner && !filtered && <Welcome runs={runs} />}
       <header className="page-title">
         <h1>{params.project || "All runs"}</h1>
         <div className="filters">
@@ -170,6 +171,23 @@ function RunRow({ run, owner }: { run: Run; owner: boolean }) {
       <td className="number">{formatDuration(run.endedAt.getTime() - run.startedAt.getTime())}</td>
       <td className="number">{run.costUsd > 0 ? formatCost(run.costUsd) : "Unknown"}</td>
     </tr>
+  );
+}
+
+function Welcome({ runs }: { runs: Pick<Run, "id" | "needsReview" | "isSample">[] }) {
+  const example = runs.find((run) => run.needsReview) ?? runs[0];
+  return (
+    <section className="welcome">
+      <h1>See where an AI agent went wrong</h1>
+      <p>
+        Black Box is a flight recorder for AI coding agents. Replay a run step by step, find where it went wrong, and read the evidence.
+        {runs.every((run) => run.isSample) && " The runs here are made-up samples."}
+      </p>
+      <p className="welcome-links">
+        {example && <Link className="primary" href={`/runs/${example.id}`}>Open an example</Link>}
+        <a href="https://github.com/patlehmann1/black-box">View the code on GitHub</a>
+      </p>
+    </section>
   );
 }
 
