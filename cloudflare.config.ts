@@ -13,7 +13,7 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
-      HYPERDRIVE: bindings.hyperdrive({ id: "SET_BEFORE_DEPLOY" }),
+      HYPERDRIVE: bindings.hyperdrive({ id: "97a895fb8f7f4cfcb71e2eaa427b4fe2" }),
       OWNER_TOKEN: bindings.secret(),
       ANTHROPIC_API_KEY: bindings.secret(),
     },
