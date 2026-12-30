@@ -80,13 +80,14 @@ async function main() {
     }).catch((error: Error) => {
       throw new Error(`Could not reach ${baseUrl.origin}. Is the app running? (${error.message})`);
     });
-    const body = (await response.json().catch(() => ({}))) as { id?: string; needsReview?: boolean; error?: string };
+    const body = (await response.json().catch(() => ({}))) as { id?: string; needsReview?: boolean; removed?: number; error?: string };
     if (!response.ok) {
       failures++;
       console.log(`   Not imported: ${body.error ?? `server answered ${response.status}`}`);
       continue;
     }
     console.log(`   ${body.needsReview ? "Needs review: " : "Imported: "}${new URL(`/runs/${body.id}`, baseUrl)}`);
+    if (body.removed) console.log(`   Earlier steps changed. Investigations and forks removed: ${body.removed}.`);
   }
 
   if (values["dry-run"]) {

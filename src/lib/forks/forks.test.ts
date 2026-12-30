@@ -220,12 +220,16 @@ describe("rerunning", () => {
     expect(await createFork(db, run, request({ kind: "edit", step: 0, text: "Something else." }))).toHaveProperty("id");
   });
 
-  it("hides forks from visitors until published, and drops them when the run is re-imported", async () => {
+  it("hides forks from visitors until published, and drops them only when earlier steps change", async () => {
     const id = await start();
     expect(await getFork(db, run.id, id, false)).toBeNull();
     await setForkPublic(db, id, true);
     expect(await listForks(db, run.id, false)).toHaveLength(1);
-    await saveRun(db, payload());
+    expect((await saveRun(db, payload())).removed).toBe(0);
+    expect(await listForks(db, run.id, true)).toHaveLength(1);
+    const changed = payload();
+    changed.steps[0].text = "Something else.";
+    expect((await saveRun(db, changed)).removed).toBe(1);
     expect(await listForks(db, run.id, true)).toEqual([]);
   });
 });

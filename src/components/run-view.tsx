@@ -94,7 +94,7 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
 
   return (
     <div className="replay" ref={player}>
-      {report && <Verdict report={report} onSelect={select} />}
+      {report && <Verdict report={report} coveredSteps={investigation!.stepCount} stepCount={steps.length} onSelect={select} />}
       <section className="panel player" aria-label="Replay">
         <StripChart steps={steps} report={report} selected={selected} playing={isPlaying} onSelect={select} />
         <div className="controls">

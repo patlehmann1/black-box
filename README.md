@@ -80,9 +80,9 @@ The sample set was corrected once, after the first scored eval. Prompt 1 passed 
 ## Privacy
 
 - Redaction covers common API keys, tokens, private keys, passwords, emails, and home folder names. It works by pattern, so it can miss things. Use `--redact` for names and terms it can't know.
-- Runs are private until the owner publishes them. Re-importing a run makes it private again.
+- Runs are private until the owner publishes them. Re-importing a run makes it private again. Its investigations and forks are kept if the session only got longer, and removed if earlier steps changed, for example because you added a `--redact` term.
 - Investigating a run, testing the investigator on it, or forking it sends its redacted steps to the Anthropic API.
-- Forks are private until you publish both the fork and its run. Re-importing a run deletes its forks.
+- Forks are private until you publish both the fork and its run.
 - Eval scores are private until you publish them. Visitors then see the totals, and individual answers only for runs you have also published.
 
 ## Deploy

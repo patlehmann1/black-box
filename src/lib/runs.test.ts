@@ -30,6 +30,42 @@ describe("stored runs", () => {
     expect(await getStepPreviews(db, first.id)).toHaveLength(payload().steps.length);
   });
 
+  it("keeps an investigation when the session grew, and remembers how much it covered", async () => {
+    const { id } = await saveRun(db, payload());
+    const investigation = (await startInvestigation(db, id))!;
+    const covered = payload().steps.length;
+
+    expect((await saveRun(db, payload())).removed).toBe(0);
+    const longer = payload();
+    longer.steps.push({ ...longer.steps[0], text: "One more thing." });
+    expect((await saveRun(db, longer)).removed).toBe(0);
+    expect(await latestInvestigation(db, id)).toMatchObject({ id: investigation, stepCount: covered });
+    expect(await getStepPreviews(db, id)).toHaveLength(covered + 1);
+  });
+
+  it("lets a call that was still running gain its result", async () => {
+    const cutOff = payload();
+    const call = cutOff.steps.findLastIndex((step) => step.kind === "tool");
+    cutOff.steps = cutOff.steps.slice(0, call + 1);
+    cutOff.steps[call] = { ...cutOff.steps[call], status: "no_result", text: "", durationMs: null };
+    const { id } = await saveRun(db, cutOff);
+    await startInvestigation(db, id);
+    expect((await saveRun(db, payload())).removed).toBe(0);
+  });
+
+  it.each([
+    ["text was redacted", (run: ReturnType<typeof payload>) => void (run.steps[0].text = "[redacted]")],
+    ["a step was inserted", (run: ReturnType<typeof payload>) => void run.steps.splice(1, 0, run.steps[0])],
+    ["the end is missing", (run: ReturnType<typeof payload>) => void run.steps.pop()],
+  ])("removes an investigation when %s", async (_reason, change) => {
+    const { id } = await saveRun(db, payload());
+    await startInvestigation(db, id);
+    const changed = payload();
+    change(changed);
+    expect((await saveRun(db, changed)).removed).toBe(1);
+    expect(await latestInvestigation(db, id)).toBeNull();
+  });
+
   it("hides private runs from visitors and treats search wildcards as text", async () => {
     const { id } = await saveRun(db, payload());
     expect(await getRun(db, id, false)).toBeNull();

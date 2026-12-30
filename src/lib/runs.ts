@@ -57,8 +57,25 @@ function redactAgain(payload: RunPayload): RunPayload {
   };
 }
 
-/** Re-importing replaces the recording and makes the run private again, since the new steps were never reviewed. */
-export async function saveRun(db: Database, input: RunPayload): Promise<{ id: string; needsReview: boolean }> {
+/** Ignores times and costs, which don't affect what a report or fork says. A call with no result yet may gain one. */
+function isSameStep(before: StoredStep, after: Step | undefined): boolean {
+  return (
+    after !== undefined &&
+    before.kind === after.kind &&
+    before.agentId === after.agentId &&
+    before.toolName === after.toolName &&
+    before.input === after.input &&
+    (before.status === "no_result" || (before.status === after.status && before.text === after.text))
+  );
+}
+
+/**
+ * Re-importing replaces the recording and makes the run private again, since the new steps were never reviewed.
+ *
+ * Investigations and forks survive if the session only grew. If earlier steps changed, their step numbers may be
+ * wrong, and they may still quote text that the new import redacts, so they are removed.
+ */
+export async function saveRun(db: Database, input: RunPayload): Promise<{ id: string; needsReview: boolean; removed: number }> {
   const payload = redactAgain(input);
   const summary = summarize(payload);
   return db.transaction(async (tx) => {
@@ -70,9 +87,14 @@ export async function saveRun(db: Database, input: RunPayload): Promise<{ id: st
         set: { ...summary, isPublic: false, importedAt: new Date() },
       })
       .returning({ id: runs.id });
+    const earlier = await getSteps(tx, id);
+    let removed = 0;
+    if (!earlier.every((step, index) => isSameStep(step, payload.steps[index]))) {
+      const reports = await tx.delete(investigations).where(eq(investigations.runId, id)).returning({ id: investigations.id });
+      const reruns = await tx.delete(forks).where(eq(forks.runId, id)).returning({ id: forks.id });
+      removed = reports.length + reruns.length;
+    }
     await tx.delete(steps).where(eq(steps.runId, id));
-    await tx.delete(investigations).where(eq(investigations.runId, id));
-    await tx.delete(forks).where(eq(forks.runId, id));
     for (let start = 0; start < payload.steps.length; start += INSERT_BATCH) {
       await tx.insert(steps).values(
         payload.steps.slice(start, start + INSERT_BATCH).map((step, offset) => ({
@@ -84,7 +106,7 @@ export async function saveRun(db: Database, input: RunPayload): Promise<{ id: st
       );
     }
     if (payload.expected) await saveCase(tx, id, summary.tape, payload.expected);
-    return { id, needsReview: summary.needsReview };
+    return { id, needsReview: summary.needsReview, removed };
   });
 }
 
@@ -236,7 +258,7 @@ export async function startInvestigation(db: Database, runId: string): Promise<s
     );
   const [row] = await db
     .insert(investigations)
-    .values({ runId, status: "running", model: INVESTIGATOR_MODEL })
+    .values({ runId, status: "running", model: INVESTIGATOR_MODEL, stepCount: sql`(select ${runs.stepCount} from ${runs} where ${runs.id} = ${runId})` })
     .onConflictDoNothing()
     .returning({ id: investigations.id });
   return row?.id ?? null;

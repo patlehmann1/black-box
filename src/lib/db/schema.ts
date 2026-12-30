@@ -68,6 +68,8 @@ export const investigations = pgTable(
     runId: uuid("run_id").notNull().references(() => runs.id, { onDelete: "cascade" }),
     status: text().$type<"running" | "done" | "failed">().notNull(),
     model: text().notNull(),
+    /** How long the recording was at the time. A re-import can add steps the report never saw. */
+    stepCount: integer("step_count").notNull(),
     report: jsonb().$type<Report>(),
     trail: jsonb().$type<string[]>().notNull().default([]),
     error: text(),
