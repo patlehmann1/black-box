@@ -10,7 +10,7 @@ import { SubmitButton } from "./submit-button";
 
 const POLL_MS = 3000;
 
-const OUTCOMES: Record<Report["outcome"], string> = {
+export const OUTCOMES: Record<Report["outcome"], string> = {
   succeeded: "The run succeeded",
   partly_succeeded: "The run partly succeeded",
   failed: "The run failed",
@@ -35,7 +35,7 @@ export function InvestigationPanel({ investigation, action, onSelect }: Props) {
 
   const report = investigation?.report;
   return (
-    <section className="panel investigation">
+    <section className="panel investigation" id="investigation">
       <h2>Crash investigation</h2>
       {!investigation && !action && <p>This run hasn&apos;t been investigated.</p>}
       {running && <p role="status" className="scanning">Reading the recording. This can take a few minutes.</p>}

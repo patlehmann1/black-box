@@ -35,7 +35,7 @@ export default async function RunPage({ params, searchParams }: Props) {
 
   const [steps, investigation, forks, evalCase] = await Promise.all([getStepPreviews(db, run.id), latestInvestigation(db, run.id), listForks(db, run.id, owner), owner ? getCase(db, run.id) : null]);
   const requested = Number((await searchParams).step);
-  const initialStep = Number.isInteger(requested) && requested >= 0 && requested < steps.length ? requested : (run.signals[0]?.steps[0] ?? 0);
+  const initialStep = Number.isInteger(requested) && requested >= 0 && requested < steps.length ? requested : (investigation?.report?.rootCause?.step ?? run.signals[0]?.steps[0] ?? 0);
 
   const facts = [
     ["Started", formatDate(run.startedAt)],

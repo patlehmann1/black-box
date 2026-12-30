@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { formatDuration, formatTokens } from "@/lib/format";
+import type { Report } from "@/lib/investigator/report";
 import type { StepPreview } from "@/lib/runs";
 import { stepLabel } from "./step-text";
 
@@ -10,7 +11,6 @@ const RIGHT = 16;
 const CONTEXT = { top: 18, height: 76 };
 const TIME = { top: 116, height: 52 };
 const ROWS = { top: 186, height: 22 };
-const HEIGHT = ROWS.top + ROWS.height * 4 + 6;
 
 const EVENT_ROWS: { label: string; kinds: StepPreview["kind"][] }[] = [
   { label: "You", kinds: ["user"] },
@@ -19,17 +19,20 @@ const EVENT_ROWS: { label: string; kinds: StepPreview["kind"][] }[] = [
   { label: "Harness", kinds: ["system"] },
 ];
 
+const REPORT_ROW = ROWS.top + EVENT_ROWS.length * ROWS.height;
+
 const SHORTEST_MS = 100;
 const TIME_TICKS = [1_000, 60_000];
 
 interface Props {
   steps: StepPreview[];
+  report: Report | null;
   selected: number;
   playing: boolean;
   onSelect: (index: number) => void;
 }
 
-export function StripChart({ steps, selected, playing, onSelect }: Props) {
+export function StripChart({ steps, report, selected, playing, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -42,6 +45,9 @@ export function StripChart({ steps, selected, playing, onSelect }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  const height = REPORT_ROW + (report ? ROWS.height : 0) + 6;
+  const cause = report?.rootCause?.step ?? null;
+  const evidence = new Set(report?.evidence.map(({ step }) => step));
   const slot = (width - GUTTER - RIGHT) / steps.length;
   const center = (index: number) => GUTTER + (index + 0.5) * slot;
 
@@ -57,9 +63,9 @@ export function StripChart({ steps, selected, playing, onSelect }: Props) {
     <div className="strip-chart" ref={container}>
       <svg
         width={width}
-        height={HEIGHT}
+        height={height}
         role="img"
-        aria-label={`Timeline of ${steps.length} steps showing context size, tool time, and who acted. The step list below has the same information.`}
+        aria-label={`Timeline of ${steps.length} steps showing context size, tool time, and who acted.${cause === null ? "" : ` The run went wrong at step ${cause}.`} The step list below has the same information.`}
         onPointerMove={(event) => {
           setHovered(stepAt(event));
           if (event.buttons === 1) onSelect(stepAt(event));
@@ -68,18 +74,28 @@ export function StripChart({ steps, selected, playing, onSelect }: Props) {
         onPointerDown={(event) => onSelect(stepAt(event))}
       >
         {marks}
-        {playing && <rect className="unplayed" x={center(selected)} y={0} width={Math.max(0, width - RIGHT - center(selected))} height={HEIGHT} />}
-        {hovered !== null && <line className="crosshair" x1={center(hovered)} x2={center(hovered)} y1={4} y2={HEIGHT} />}
+        {playing && <rect className="unplayed" x={center(selected)} y={0} width={Math.max(0, width - RIGHT - center(selected))} height={height} />}
+        {hovered !== null && <line className="crosshair" x1={center(hovered)} x2={center(hovered)} y1={4} y2={height} />}
         <g className={playing ? "playhead playing" : "playhead"} style={{ transform: `translateX(${center(selected)}px)` }}>
-          <line y1={8} y2={HEIGHT} />
+          <line y1={8} y2={height} />
           <path d="M-7 0H7V6L0 13L-7 6Z" />
         </g>
+        {report && (
+          <g>
+            <text x={0} y={REPORT_ROW + 13}>Report</text>
+            {[...evidence].filter((index) => index !== cause).map((index) => (
+              <circle key={index} className="mark-evidence" cx={center(index)} cy={REPORT_ROW + 9} r={4} />
+            ))}
+            {cause !== null && <path className="mark-cause" d={`M${center(cause)} ${REPORT_ROW + 1}l8 8l-8 8l-8 -8Z`} />}
+          </g>
+        )}
       </svg>
       {shown && (
         <div className="tooltip" style={center(shown.index) > width / 2 ? { right: width - center(shown.index) + 10 } : { left: center(shown.index) + 10 }}>
           <strong>Step {shown.index}</strong> {stepLabel(shown)}
           {shown.durationMs !== null && <span>{formatDuration(shown.durationMs)}</span>}
           {shown.contextTokens !== null && <span>{formatTokens(shown.contextTokens)} tokens in context</span>}
+          {shown.index === cause ? <span>Where it went wrong</span> : evidence.has(shown.index) && <span>Cited as evidence</span>}
         </div>
       )}
     </div>

@@ -296,6 +296,12 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--fail); }
 .facts dd { font-weight: 550; overflow-wrap: anywhere; }
 
 .replay { scroll-margin-top: 14px; }
+.verdict { display: grid; gap: 4px; margin-bottom: 14px; }
+.verdict div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; }
+.verdict h2 { font-size: 17px; }
+.verdict .link::before { content: ""; width: 9px; height: 9px; margin-right: 8px; background: var(--fail); transform: rotate(45deg); }
+.verdict a { margin-left: auto; font-size: 14px; color: var(--soft); }
+.verdict p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--soft); }
 .player { padding: 0; overflow: hidden; }
 .strip-chart { position: relative; padding-top: 10px; }
 .strip-chart > svg { display: block; cursor: crosshair; touch-action: pan-y; user-select: none; }
@@ -310,6 +316,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--fail); }
 .mark-tool { fill: var(--tool); }
 .mark-system { fill: var(--system); }
 .mark-trouble { fill: var(--fail); }
+.mark-cause { fill: var(--fail); stroke: var(--panel); stroke-width: 2; }
+.mark-evidence { fill: var(--panel); stroke: var(--ink); stroke-width: 2; }
 .unplayed { fill: var(--panel); opacity: 0.62; }
 .crosshair { stroke: var(--soft); stroke-dasharray: 3 3; }
 .playhead.playing { transition: transform 0.18s ease-out; }
@@ -331,7 +339,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--fail); }
 .signals { display: grid; gap: 14px; margin-top: 10px; }
 .signals li { display: grid; gap: 2px; }
 .step-links { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 14px; }
-.investigation { display: grid; gap: 12px; justify-items: start; }
+.investigation { scroll-margin-top: 14px; display: grid; gap: 12px; justify-items: start; }
 .investigation form { display: grid; gap: 14px; justify-items: start; }
 .investigation form p { color: var(--soft); }
 .investigation > .trouble { color: var(--fail-text); }
@@ -406,6 +414,7 @@ summary { cursor: pointer; }
 @media (max-width: 640px) {
   .panels, .findings, .reader, .comparison, .fork-compare, .eval-cases > li { grid-template-columns: minmax(0, 1fr); }
   .page-title .filters { flex-basis: 100%; }
+  .verdict a { margin-left: 0; }
   .reader { height: auto; max-height: none; }
   .steps { max-height: 320px; border-right: 0; border-bottom: 1px solid var(--line); }
   .detail { overflow: visible; }

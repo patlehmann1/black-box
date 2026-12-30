@@ -11,6 +11,7 @@ import { InvestigationPanel } from "./investigation-panel";
 import { StepDetail } from "./step-detail";
 import { stepLabel, stepPreviewText } from "./step-text";
 import { StripChart } from "./strip-chart";
+import { Verdict } from "./verdict";
 
 const PLAY_INTERVAL_MS = 700;
 const SPEEDS = [1, 2, 4];
@@ -33,6 +34,7 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
   const list = useRef<HTMLOListElement>(null);
   const player = useRef<HTMLDivElement>(null);
   const last = steps.length - 1;
+  const report = investigation?.report ?? null;
   const isPlaying = playing && selected < last;
 
   const select = useCallback((index: number) => {
@@ -92,8 +94,9 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
 
   return (
     <div className="replay" ref={player}>
+      {report && <Verdict report={report} onSelect={select} />}
       <section className="panel player" aria-label="Replay">
-        <StripChart steps={steps} selected={selected} playing={isPlaying} onSelect={select} />
+        <StripChart steps={steps} report={report} selected={selected} playing={isPlaying} onSelect={select} />
         <div className="controls">
           <button className="play" onClick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"}>
             {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
