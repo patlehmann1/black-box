@@ -174,19 +174,27 @@ function RunRow({ run, owner }: { run: Run; owner: boolean }) {
   );
 }
 
-function Welcome({ runs }: { runs: Pick<Run, "id" | "needsReview" | "isSample">[] }) {
+function Welcome({ runs }: { runs: Pick<Run, "id" | "needsReview" | "isSample" | "tape">[] }) {
   const example = runs.find((run) => run.needsReview) ?? runs[0];
   return (
     <section className="welcome">
-      <h1>See where an AI agent went wrong</h1>
-      <p>
-        Black Box is a flight recorder for AI coding agents. Replay a run step by step, find where it went wrong, and read the evidence.
-        {runs.every((run) => run.isSample) && " The runs here are made-up samples."}
-      </p>
-      <p className="welcome-links">
-        {example && <Link className="primary" href={`/runs/${example.id}`}>Open an example</Link>}
-        <a href="https://github.com/patlehmann1/black-box">View the code on GitHub</a>
-      </p>
+      <div>
+        <h1>See where an AI agent went wrong</h1>
+        <p>
+          Black Box is a flight recorder for AI coding agents. Replay a run step by step, find where it went wrong, and read the evidence.
+          {runs.every((run) => run.isSample) && " The runs here are made-up samples."}
+        </p>
+        <p className="welcome-links">
+          {example && <Link className="primary" href={`/runs/${example.id}`}>Open an example</Link>}
+          <a href="https://github.com/patlehmann1/black-box">View the code on GitHub</a>
+        </p>
+      </div>
+      {example && (
+        <figure>
+          <Tape tape={example.tape} minColumns={0} />
+          <figcaption>One run, step by step.{example.tape.includes("x") && " The orange steps failed."}</figcaption>
+        </figure>
+      )}
     </section>
   );
 }

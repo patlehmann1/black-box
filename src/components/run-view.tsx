@@ -134,7 +134,7 @@ export function RunView({ runId, steps, signals, investigation, initialStep, inv
               ))}
             </ul>
           </section>
-          <InvestigationPanel investigation={investigation} action={investigateAction} onSelect={jump} />
+          <InvestigationPanel investigation={investigation} flagged={signals.length > 0} action={investigateAction} onSelect={jump} />
           <ForkPanel runId={runId} steps={steps} selected={selected} controls={fork} />
           {label && <EvalLabel controls={label} selected={selected} />}
         </div>

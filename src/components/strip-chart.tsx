@@ -73,6 +73,7 @@ export function StripChart({ steps, report, selected, playing, onSelect }: Props
         onPointerLeave={() => setHovered(null)}
         onPointerDown={(event) => onSelect(stepAt(event))}
       >
+        <rect className="selected-step" x={GUTTER + selected * slot} y={0} width={slot} height={height} />
         {marks}
         {playing && <rect className="unplayed" x={center(selected)} y={0} width={Math.max(0, width - RIGHT - center(selected))} height={height} />}
         {hovered !== null && <line className="crosshair" x1={center(hovered)} x2={center(hovered)} y1={4} y2={height} />}

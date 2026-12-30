@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import type { Investigation } from "@/lib/db/schema";
 import type { Report } from "@/lib/investigator/report";
 import { formatCost, plural } from "@/lib/format";
+import { InlineCode } from "./inline-code";
 import { SubmitButton } from "./submit-button";
 
 const POLL_MS = 3000;
@@ -19,11 +20,12 @@ export const OUTCOMES: Record<Report["outcome"], string> = {
 
 interface Props {
   investigation: Investigation | null;
+  flagged: boolean;
   action: (() => Promise<void>) | null;
   onSelect: (step: number) => void;
 }
 
-export function InvestigationPanel({ investigation, action, onSelect }: Props) {
+export function InvestigationPanel({ investigation, flagged, action, onSelect }: Props) {
   const router = useRouter();
   const running = investigation?.status === "running";
 
@@ -57,6 +59,7 @@ export function InvestigationPanel({ investigation, action, onSelect }: Props) {
       )}
       {action && !running && (
         <form action={action}>
+          {!investigation && !flagged && <p>The automatic checks found nothing. Investigate if the result seems wrong.</p>}
           {!investigation && <p>An agent reads the run and files a report that cites exact steps. It sends the recorded steps to the Anthropic API and uses your API credit.</p>}
           <SubmitButton className={report ? undefined : "primary"} pending="Starting">
             <Radar aria-hidden="true" />{investigation ? "Investigate again" : "Investigate this run"}
@@ -71,13 +74,13 @@ function ReportBody({ report, onSelect }: { report: Report; onSelect: (step: num
   return (
     <div className="report">
       <h3>{OUTCOMES[report.outcome]}</h3>
-      <p>{report.summary}</p>
+      <p><InlineCode text={report.summary} /></p>
       {report.rootCause && (
         <>
           <h4>
             Where it went wrong: <button className="link" onClick={() => onSelect(report.rootCause!.step)}>step {report.rootCause.step}</button>
           </h4>
-          <p>{report.rootCause.explanation}</p>
+          <p><InlineCode text={report.rootCause.explanation} /></p>
         </>
       )}
       <h4>Evidence</h4>
@@ -86,7 +89,7 @@ function ReportBody({ report, onSelect }: { report: Report; onSelect: (step: num
           <li key={index}>
             <button className="link" onClick={() => onSelect(item.step)}>Step {item.step}</button>
             <q>{item.quote}</q>
-            <span>{item.meaning}</span>
+            <span><InlineCode text={item.meaning} /></span>
           </li>
         ))}
       </ul>
@@ -95,7 +98,7 @@ function ReportBody({ report, onSelect }: { report: Report; onSelect: (step: num
           <h4>How to prevent it</h4>
           <ul>
             {report.prevention.map((item, index) => (
-              <li key={index}>{item}</li>
+              <li key={index}><InlineCode text={item} /></li>
             ))}
           </ul>
         </>

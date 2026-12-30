@@ -3,15 +3,17 @@ import "@fontsource/b612-mono/latin-400.css";
 import "./globals.css";
 import { LogIn, LogOut } from "lucide-react";
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SiteNav } from "@/components/site-nav";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { isOwner } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { hasPublicEvals } from "@/lib/evals/evals";
 import { summarizeRuns } from "@/lib/overview";
 import { getRunFacts, listProjects } from "@/lib/runs";
+import { GROUND, parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { signOutAction } from "./actions";
 
 const DESCRIPTION = "A flight recorder for AI agents. Replay a run, find the step where it went wrong, and see the evidence.";
@@ -34,16 +36,28 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { colorScheme: "dark", themeColor: "#0c0d0f" };
+const readTheme = async () => parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+
+export async function generateViewport(): Promise<Viewport> {
+  const theme = await readTheme();
+  if (theme !== "system") return { colorScheme: theme, themeColor: GROUND[theme] };
+  return {
+    colorScheme: "light dark",
+    themeColor: [
+      { media: "(prefers-color-scheme: light)", color: GROUND.light },
+      { media: "(prefers-color-scheme: dark)", color: GROUND.dark },
+    ],
+  };
+}
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const owner = await isOwner();
+  const [owner, theme] = await Promise.all([isOwner(), readTheme()]);
   const db = await getDb();
   const [projects, facts, showEvals] = await Promise.all([listProjects(db, owner), getRunFacts(db, { owner }), owner || hasPublicEvals(db)]);
   const { runCount, needsReview } = summarizeRuns(facts);
 
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme}>
       <body>
         <aside className="sidebar">
           <Link href="/" className="brand">
@@ -62,6 +76,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               </form>
             )}
           </div>
+          <ThemeSwitch initial={theme} />
         </aside>
         <main>{children}</main>
       </body>

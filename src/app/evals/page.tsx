@@ -42,7 +42,7 @@ export default async function EvalsPage() {
         </div>
       </header>
 
-      <div className={owner ? "eval-top" : undefined}>
+      <div className={owner ? "eval-top" : "eval-solo"}>
         <section className="panel flush">
           <h2>Versions</h2>
           {evals.length === 0 && (
